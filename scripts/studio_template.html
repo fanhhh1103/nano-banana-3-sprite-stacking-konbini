@@ -1,0 +1,2208 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AI-Chan Pixel Konbini Street · Ultra-HD WebGL2 Sprite-Stacking</title>
+<style>
+  :root {
+    --bg: #f3efe6;
+    --surface: rgba(255, 255, 255, 0.92);
+    --border: rgba(20, 24, 34, 0.12);
+    --text: #151926;
+    --muted: #5d677e;
+    --accent: #2563eb;
+    --card-bg: rgba(255, 255, 255, 0.94);
+    --card-shadow: 0 18px 46px rgba(15, 23, 42, 0.11);
+  }
+  body.night-ui {
+    --surface: rgba(14, 20, 38, 0.88);
+    --border: rgba(148, 175, 230, 0.22);
+    --text: #eef3ff;
+    --muted: #96a8cc;
+    --card-bg: rgba(14, 20, 38, 0.86);
+    --card-shadow: 0 22px 54px rgba(0, 0, 0, 0.48);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    height: 100%; margin: 0; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font: 13px/1.4 ui-sans-serif, -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  body { display: grid; grid-template-rows: auto 1fr auto; }
+  body.cinematic { grid-template-rows: 1fr; }
+  body.cinematic header, body.cinematic footer { display: none !important; }
+
+  header {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    padding: 9px 16px; border-bottom: 1px solid var(--border); background: var(--surface);
+    backdrop-filter: blur(10px); z-index: 20;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -0.01em; }
+  .brand-pill {
+    font: 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    padding: 3px 8px; border-radius: 999px; background: rgba(37, 99, 235, 0.12); color: var(--accent);
+  }
+  .bar-group { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  button {
+    appearance: none; border: 1px solid var(--border); background: transparent; color: var(--text);
+    padding: 5px 10px; border-radius: 6px; font: inherit; font-size: 12px; cursor: pointer;
+    transition: all 120ms ease; user-select: none;
+  }
+  button:hover { background: rgba(127, 145, 180, 0.12); }
+  button[aria-pressed="true"] {
+    background: var(--text); color: #fff; border-color: var(--text);
+  }
+  body.night-ui button[aria-pressed="true"] {
+    background: #eef3ff; color: #0f1526; border-color: #eef3ff;
+  }
+
+  main {
+    position: relative; width: 100%; height: 100%; overflow: hidden;
+    display: grid; place-items: center; cursor: grab; touch-action: none;
+    background: var(--stage-bg, var(--bg));
+  }
+  main:active { cursor: grabbing; }
+  canvas#glCanvas, canvas#fxCanvas {
+    position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+  }
+  canvas#fxCanvas { pointer-events: none; z-index: 4; }
+
+  .views-card {
+    position: absolute; left: 4.2%; top: 50%; transform: translateY(-50%);
+    width: 39%; max-width: 730px;
+    background: var(--card-bg); border: 1.5px solid var(--border); border-radius: 16px;
+    box-shadow: var(--card-shadow); padding: 18px 20px 16px;
+    backdrop-filter: blur(12px); z-index: 8; pointer-events: none;
+    transition: opacity 220ms ease, transform 220ms ease;
+  }
+  .views-card.hidden { opacity: 0; transform: translate(-24px, -50%); }
+  .views-head {
+    display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;
+  }
+  .views-kicker {
+    font: 700 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
+  }
+  .views-badge {
+    font: 700 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    padding: 5px 10px; border-radius: 999px; color: #fff; background: #2563eb;
+  }
+  .views-img-wrap {
+    background: #ffffff; border-radius: 10px; border: 1px solid rgba(20, 24, 34, 0.08);
+    padding: 14px 12px; display: flex; align-items: center; justify-content: center;
+  }
+  .views-img-wrap img {
+    width: 100%; height: auto; display: block;
+    image-rendering: pixelated; image-rendering: crisp-edges;
+  }
+  .views-labels {
+    display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 10px; text-align: center;
+    font: 700 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: 0.08em; color: var(--muted);
+  }
+  .views-arrow {
+    position: absolute; left: 45.0%; top: 50%; transform: translate(-50%, -50%);
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    z-index: 8; pointer-events: none; transition: opacity 200ms ease;
+  }
+  .views-arrow.hidden { opacity: 0; }
+  .arrow-circle {
+    width: 54px; height: 54px; border-radius: 50%;
+    background: var(--card-bg); border: 1.5px solid var(--border); box-shadow: var(--card-shadow);
+    display: grid; place-items: center; font: 700 24px/1 ui-monospace, monospace; color: var(--text);
+  }
+  .arrow-tag {
+    font: 700 11px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+    padding: 4px 9px; border-radius: 6px; background: var(--card-bg);
+    border: 1px solid var(--border); color: var(--muted); white-space: nowrap;
+  }
+
+  .cin-hud {
+    position: absolute; left: 42px; top: 34px; z-index: 12; pointer-events: none;
+    display: none; align-items: center; gap: 12px;
+  }
+  body.demo-mode .cin-hud { display: flex; }
+  .cin-pill {
+    font: 700 15px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: 0.05em; padding: 10px 16px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.90); color: #141824;
+    border: 1.5px solid rgba(20, 24, 34, 0.12); box-shadow: 0 8px 24px rgba(15, 23, 42, 0.10);
+  }
+  body.night-ui .cin-pill {
+    background: rgba(14, 20, 40, 0.84); color: #f1f5ff;
+    border-color: rgba(148, 175, 230, 0.25); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+  .cin-sub {
+    font: 600 14px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    padding: 10px 14px; border-radius: 999px;
+    background: rgba(20, 24, 36, 0.07); color: var(--muted);
+  }
+  body.night-ui .cin-sub {
+    background: rgba(148, 175, 230, 0.14); color: #b7c7ea;
+  }
+
+  .cin-footer {
+    position: absolute; right: 42px; bottom: 32px; z-index: 12; pointer-events: none;
+    display: none; align-items: center; gap: 10px;
+    font: 700 13px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--muted); letter-spacing: 0.04em;
+  }
+  body.demo-mode .cin-footer { display: flex; }
+  .cin-dot { width: 8px; height: 8px; border-radius: 50%; background: #3b82f6; }
+
+  footer {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
+    padding: 9px 16px; border-top: 1px solid var(--border); background: var(--surface);
+    backdrop-filter: blur(10px); z-index: 20;
+  }
+  .ctrl { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .ctrl output {
+    min-width: 42px; text-align: right; color: var(--text);
+    font: 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums;
+  }
+  input[type="range"] { width: 88px; accent-color: var(--accent); margin: 0; }
+  .sep { width: 1px; height: 18px; background: var(--border); }
+  .spacer { flex: 1; }
+  .credit { font: 11px/1 ui-monospace, monospace; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span>AI-Chan Pixel Konbini Street</span>
+    <span class="brand-pill" id="metaPill">WebGL2 Ultra-HD · 23M+ Voxels</span>
+  </div>
+  <div class="bar-group" id="assetButtons"></div>
+  <div class="bar-group" id="modeButtons">
+    <button data-mode="diorama" aria-pressed="true">便利店街道 Konbini Street</button>
+    <button data-mode="showcase" aria-pressed="false">4-to-3D 特写</button>
+    <button data-mode="scan" aria-pressed="false">切片打印 Scan</button>
+    <button data-mode="exploded" aria-pressed="false">爆炸分层 Explode</button>
+    <button data-mode="v01raw" aria-pressed="false">v01 踩坑原版</button>
+  </div>
+</header>
+
+<main id="stage">
+  <canvas id="glCanvas"></canvas>
+  <canvas id="fxCanvas"></canvas>
+
+  <div class="views-card hidden" id="viewsCard">
+    <div class="views-head">
+      <span class="views-kicker">NANO BANANA 3 · 4 ORTHOGRAPHIC VIEWS</span>
+      <span class="views-badge" id="viewsBadge">DeepSeek · 大肥鱼</span>
+    </div>
+    <div class="views-img-wrap">
+      <img id="viewsImg" alt="4 orthographic pixel views" />
+    </div>
+    <div class="views-labels">
+      <span>TOP</span><span>SIDE</span><span>FRONT</span><span>BACK</span>
+    </div>
+  </div>
+
+  <div class="views-arrow hidden" id="viewsArrow">
+    <div class="arrow-circle">→</div>
+    <div class="arrow-tag" id="arrowTag">300 SLICES</div>
+  </div>
+
+  <div class="cin-hud" id="cinHud">
+    <span class="cin-pill" id="cinTitle">AI-MART 24H · ULTRA-HD VOXEL STREET</span>
+    <span class="cin-sub" id="cinSub">300-Slice Animated AI Girls · Zero 3D Mesh</span>
+  </div>
+  <div class="cin-footer" id="cinFooter">
+    <span class="cin-dot" id="cinDot"></span>
+    <span id="cinFootText">WebGL2 GPU Sprite-Stacking · 60fps</span>
+  </div>
+</main>
+
+<footer>
+  <button id="playBtn">Pause</button>
+  <button id="animBtn" aria-pressed="true">Live Motion</button>
+  <button id="pixelBtn">Pixel: Crisp</button>
+  <div class="sep"></div>
+  <label class="ctrl">Time <input id="timeRange" type="range" min="0" max="100" value="10" /><output id="timeOut">Day</output></label>
+  <label class="ctrl">Sun <input id="sunRange" type="range" min="0" max="360" value="318" /><output id="sunOut">318°</output></label>
+  <div class="sep"></div>
+  <div class="bar-group" id="weatherButtons">
+    <button data-weather="clear" aria-pressed="true">Sakura / Clear</button>
+    <button data-weather="rain" aria-pressed="false">Neon Rain</button>
+    <button data-weather="snow" aria-pressed="false">Snow</button>
+  </div>
+  <div class="sep"></div>
+  <label class="ctrl">Pitch <input id="squashRange" type="range" min="45" max="88" value="58" /><output id="squashOut">0.58</output></label>
+  <label class="ctrl">Zoom <input id="zoomRange" type="range" min="60" max="180" value="100" /><output id="zoomOut">1.00×</output></label>
+  <div class="spacer"></div>
+  <span class="credit">Nano Banana 3 × danielwh2/sprite-stacking (MIT) · @evanpunk2077</span>
+</footer>
+
+<script>
+const STUDIO_DATA = /*__STUDIO_DATA__*/null;
+
+const params = new URLSearchParams(location.search);
+const DEMO_MODE = params.get("demo") === "1";
+const ITER_MODE = params.get("iter") ? parseInt(params.get("iter"), 10) : 0;
+if (DEMO_MODE || ITER_MODE) {
+  document.body.classList.add("cinematic");
+  if (DEMO_MODE) document.body.classList.add("demo-mode");
+}
+
+const glCanvas = document.getElementById("glCanvas");
+const fxCanvas = document.getElementById("fxCanvas");
+const fxCtx = fxCanvas.getContext("2d");
+const stage = document.getElementById("stage");
+const viewsCard = document.getElementById("viewsCard");
+const viewsArrow = document.getElementById("viewsArrow");
+const viewsImg = document.getElementById("viewsImg");
+const viewsBadge = document.getElementById("viewsBadge");
+const arrowTag = document.getElementById("arrowTag");
+const cinTitle = document.getElementById("cinTitle");
+const cinSub = document.getElementById("cinSub");
+const cinDot = document.getElementById("cinDot");
+const cinFootText = document.getElementById("cinFootText");
+
+const state = {
+  mode: "diorama", // diorama | showcase | scan | exploded | v01raw
+  assetId: "dafeiyu",
+  playing: true,
+  liveMotion: true,
+  pixelMode: "auto", // auto (3x showcase / 2x street) | 3 | 2 | 1
+  angle: -24,
+  speed: 22,
+  squash: 0.58,
+  spacingMul: 1.0,
+  zoomMul: 1.0,
+  camPanX: 0,
+  camPanY: 0,
+  timeOfDay: 10,
+  sunAngle: 318,
+  weather: "clear", // clear | rain | snow
+  lighting: true,
+  shadow: true,
+  outline: true,
+  scanProgress: 1.0,
+  scanDir: 1,
+  simTime: 0,
+  wetness: 0,
+  snowCover: 0,
+  cardAlpha: 1,
+  heroOffsetX: 0.22,
+  bloom: {
+    store: 1, machine: 1, vending: 1, dafeiyu: 1, daju: 1, hakimi: 1,
+    van: 1, trees: 1, poles: 1, props: 1,
+  },
+  vanXOffset: 0,
+};
+
+const gpuAssets = new Map();
+const assetMeta = new Map();
+
+function lerp(a, b, t) { return a + (b - a) * t; }
+function clamp01(x) { return x < 0 ? 0 : (x > 1 ? 1 : x); }
+function smoothstep(a, b, x) { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); }
+function hash01(i, salt) {
+  let n = Math.imul(i + 1, 374761393) + Math.imul(salt + 1, 668265263);
+  n = (n ^ (n >>> 13)) * 1274126177;
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+function loadImage(src) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => res(img);
+    img.onerror = rej;
+    img.src = src;
+  });
+}
+
+// ============================================================
+// LIGHTING ENVIRONMENT (Day -> Golden Sunset -> Cyber Neon Night)
+// ============================================================
+function getLightingEnv(timeOfDay, sunAngleDeg) {
+  const t = clamp01(timeOfDay / 100);
+  const sunsetW = Math.max(0, 1 - Math.abs(t - 0.5) * 2.25);
+  const nightW = Math.max(0, (t - 0.44) / 0.56);
+  const dayW = Math.max(0, 1 - t * 2);
+
+  const elevDeg = t <= 0.5 ? lerp(54, 19, t * 2) : lerp(19, 42, (t - 0.5) * 2);
+  const elev = (elevDeg * Math.PI) / 180;
+  const az = (sunAngleDeg * Math.PI) / 180;
+  const cosE = Math.cos(elev);
+  const lx = Math.cos(az) * cosE;
+  const ly = Math.sin(az) * cosE;
+  const lz = Math.sin(elev);
+
+  const shadowLen = Math.min(1.42, Math.max(0.28, (1 / Math.max(Math.tan(elev), 0.36)) * 0.48));
+  const shDx = -Math.cos(az) * shadowLen;
+  const shDy = -Math.sin(az) * shadowLen;
+
+  let bgTop, bgBot;
+  if (t <= 0.5) {
+    const u = t * 2;
+    bgTop = [lerp(0.955, 0.94, u), lerp(0.942, 0.78, u), lerp(0.912, 0.69, u)];
+    bgBot = [lerp(0.925, 0.89, u), lerp(0.908, 0.69, u), lerp(0.870, 0.64, u)];
+  } else {
+    const u = (t - 0.5) * 2;
+    bgTop = [lerp(0.94, 0.045, u), lerp(0.78, 0.065, u), lerp(0.69, 0.145, u)];
+    bgBot = [lerp(0.89, 0.025, u), lerp(0.69, 0.040, u), lerp(0.64, 0.095, u)];
+  }
+
+  const shMul = [
+    lerp(lerp(0.84, 0.74, sunsetW), 0.34, nightW),
+    lerp(lerp(0.86, 0.67, sunsetW), 0.40, nightW),
+    lerp(lerp(0.93, 0.82, sunsetW), 0.56, nightW),
+  ];
+  const midMul = [
+    lerp(lerp(0.99, 1.05, sunsetW), 0.52, nightW),
+    lerp(lerp(0.99, 0.90, sunsetW), 0.58, nightW),
+    lerp(lerp(1.00, 0.84, sunsetW), 0.76, nightW),
+  ];
+  const litMul = [
+    lerp(lerp(1.08, 1.24, sunsetW), 0.74, nightW),
+    lerp(lerp(1.07, 1.04, sunsetW), 0.80, nightW),
+    lerp(lerp(1.02, 0.88, sunsetW), 0.98, nightW),
+  ];
+
+  const emisGlow = clamp01((t - 0.26) / 0.42);
+  const bgHex = `rgb(${Math.round(bgTop[0] * 255)}, ${Math.round(bgTop[1] * 255)}, ${Math.round(bgTop[2] * 255)})`;
+
+  return {
+    t, dayW, sunsetW, nightW, emisGlow,
+    lx, ly, lz, shDx, shDy,
+    bgTop, bgBot, bgHex, shMul, midMul, litMul,
+  };
+}
+
+// ============================================================
+// WEBGL2 ENGINE CORE
+// ============================================================
+const gl = glCanvas.getContext("webgl2", {
+  alpha: false, antialias: false, depth: true, stencil: false, preserveDrawingBuffer: true,
+});
+if (!gl) throw new Error("WebGL2 is required for Ultra-HD B31 Studio");
+
+function compileShader(type, src) {
+  const sh = gl.createShader(type);
+  gl.shaderSource(sh, src);
+  gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+    throw new Error("Shader error:\n" + gl.getShaderInfoLog(sh) + "\n---\n" + src);
+  }
+  return sh;
+}
+function createProgram(vsSrc, fsSrc) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fsSrc));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+    throw new Error("Program link error:\n" + gl.getProgramInfoLog(p));
+  }
+  return p;
+}
+
+// --- 1. GPU Normal Baker Shader (computes C-infinity 3D smooth normals + AO in <2ms per asset) ---
+const BAKE_VS = `#version 300 es
+precision highp float;
+out vec2 vUV;
+void main() {
+  vec2 pos = vec2((gl_VertexID & 1) * 2, (gl_VertexID >> 1) * 2);
+  vUV = pos;
+  gl_Position = vec4(pos * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+const BAKE_FS = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2DArray;
+uniform sampler2DArray uColorTex;
+uniform ivec3 uSize;
+uniform int uLayer;
+uniform int uRadius;
+out vec4 outNormAO;
+
+float sampleOcc(ivec3 p) {
+  if (p.x < 0 || p.x >= uSize.x || p.y < 0 || p.y >= uSize.y || p.z < 0 || p.z >= uSize.z) return 0.0;
+  return step(0.5, texelFetch(uColorTex, p, 0).a);
+}
+
+void main() {
+  ivec3 c = ivec3(int(gl_FragCoord.x), int(gl_FragCoord.y), uLayer);
+  float selfO = sampleOcc(c);
+  if (selfO < 0.5) {
+    outNormAO = vec4(0.5, 0.5, 1.0, 1.0);
+    return;
+  }
+  vec3 grad = vec3(0.0);
+  int R = uRadius;
+  for (int dz = -2; dz <= 2; dz++) {
+    if (abs(dz) > R) continue;
+    for (int dy = -2; dy <= 2; dy++) {
+      if (abs(dy) > R) continue;
+      for (int dx = -2; dx <= 2; dx++) {
+        if (abs(dx) > R || (dx == 0 && dy == 0 && dz == 0)) continue;
+        float d2 = float(dx*dx + dy*dy + dz*dz);
+        float w = exp(-d2 * (R == 2 ? 0.36 : 0.65));
+        float o = sampleOcc(c + ivec3(dx, dy, dz));
+        // Outward normal points from solid (1) toward empty (0)
+        grad -= vec3(float(dx), float(dy), float(dz)) * (o * w);
+      }
+    }
+  }
+  float m = length(grad);
+  vec3 n = (m > 1e-4) ? (grad / m) : vec3(0.0, 0.0, 1.0);
+
+  // Upward-hemisphere ambient occlusion
+  float up = sampleOcc(c + ivec3(0, 0, 1))
+           + 0.5 * sampleOcc(c + ivec3(1, 0, 1))
+           + 0.5 * sampleOcc(c + ivec3(-1, 0, 1))
+           + 0.5 * sampleOcc(c + ivec3(0, 1, 1))
+           + 0.5 * sampleOcc(c + ivec3(0, -1, 1));
+  float ao = clamp(1.0 - up * (R == 2 ? 0.022 : 0.068), 0.72, 1.0);
+  outNormAO = vec4(n * 0.5 + 0.5, ao);
+}`;
+
+// --- 2. Instanced Ultra-HD Voxel Stack Shader (Sub-pixel Z interpolation + Live Animation + Blinking) ---
+const STACK_VS = `#version 300 es
+precision highp float;
+precision highp int;
+
+layout(location = 0) in vec2 aQuad; // [0..1, 0..1]
+
+uniform vec2 uViewport;
+uniform vec2 uCenter;
+uniform float uZoom;
+uniform vec2 uCamRot;    // cos(theta), sin(theta)
+uniform float uSquash;
+uniform float uCosPitch;
+
+uniform vec3 uObjPos;    // world x, y, z
+uniform float uObjRot;   // radians
+uniform float uObjScale;
+uniform float uSpacing;  // z-step per slice in local units
+uniform float uFlipZ;    // +1 normal, -1 wet reflection
+uniform float uBloom;    // 0..1 entrance progress
+uniform float uMaxSlice;
+
+uniform vec3 uVolSize;   // w, h, slices
+uniform float uSubSteps; // 2.0 for zero-discontinuity chibi, 1.0 for buildings
+uniform float uPedestalH;
+
+uniform int uAnimType;   // 0=none, 1=chibi, 2=tree, 3=flag, 4=van, 5=traffic
+uniform float uTime;
+uniform float uPhase;
+uniform float uLiveMotion;
+
+uniform vec2 uShadowVec;
+uniform int uIsShadow;
+uniform float uClipShadowPlinth;
+
+out vec2 vUV;
+out float vZFloat;
+out float vHNorm;
+out float vYawTotal;
+out vec3 vWorldPos;
+
+float smstep(float a, float b, float x) {
+  float t = clamp((x - a) / (b - a), 0.0, 1.0);
+  return t * t * (3.0 - 2.0 * t);
+}
+
+void main() {
+  float zFloat = float(gl_InstanceID) / uSubSteps;
+  if (zFloat >= uMaxSlice) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+
+  float slices = uVolSize.z;
+  float blendW = max(12.0, slices * 0.14);
+  float frontier = (uBloom >= 0.999) ? (slices + blendW + 2.0) : uBloom * (slices + blendW);
+  if (zFloat > frontier) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+  float tBloom = clamp((frontier - zFloat) / blendW, 0.0, 1.0);
+
+  // Local slice coordinates centered at (0, 0)
+  vec2 localXY = (aQuad - 0.5) * uVolSize.xy;
+  float localZ = zFloat * uSpacing * tBloom;
+  float hNorm = clamp((zFloat - uPedestalH) / max(1.0, slices - uPedestalH), 0.0, 1.0);
+
+  float localYaw = 0.0;
+  vec2 localShift = vec2(0.0);
+  float radialScale = 1.0;
+
+  if (uLiveMotion > 0.5) {
+    if (uAnimType == 1 && zFloat >= uPedestalH) {
+      // ALIVE ANIME FIGURINE: breathing + curious head look-around + tail wag + hair breeze + cute double-hop!
+      float hBody = smstep(0.0, 0.12, hNorm);
+      float hHead = smstep(0.47, 0.65, hNorm);
+      float hCrown = smstep(0.70, 1.0, hNorm);
+      float hSkirt = sin(hNorm * 3.14159265) * (1.0 - hHead);
+
+      // Rhythmic breathing
+      float br = sin(uTime * 2.75 + uPhase);
+      localZ += br * 1.45 * smstep(0.18, 0.85, hNorm);
+      radialScale = 1.0 + br * 0.014 * sin(hNorm * 3.14159265);
+
+      // Staggered cheerful double-hop every 5.6 seconds!
+      float cyc = mod(uTime + uPhase * 1.85, 5.6);
+      float hop1 = sin(clamp(cyc / 0.42, 0.0, 1.0) * 3.14159265);
+      float hop2 = sin(clamp((cyc - 0.44) / 0.34, 0.0, 1.0) * 3.14159265) * 0.62;
+      float hop = hop1 + hop2;
+      localZ += hop * 11.5;
+      // Cute squash & stretch on hop!
+      float stretch = hop * 0.055;
+      localZ *= (1.0 + stretch * 0.45);
+      radialScale *= (1.0 - stretch * 0.38);
+
+      // Curious head look-around yaw (±13°) + gentle head tilt sway
+      localYaw += sin(uTime * 1.15 + uPhase) * 0.22 * hHead;
+      localYaw += sin(uTime * 3.1 + uPhase * 1.4) * 0.11 * hSkirt;
+      localShift.x += sin(uTime * 1.85 + uPhase * 1.3) * 2.1 * hHead;
+      localShift.y += cos(uTime * 1.45 + uPhase) * 0.9 * hHead;
+
+      // Top hair & ahoge breeze flutter
+      localShift.x += sin(uTime * 5.2 + hNorm * 10.0 + uPhase) * 0.85 * hCrown * hBody;
+    } else if (uAnimType == 2) {
+      // Sakura Tree Canopy Breeze
+      float hCan = smstep(0.48, 1.0, hNorm);
+      localShift.x += sin(uTime * 2.0 + uPhase + hNorm * 3.2) * 2.8 * hCan;
+      localShift.y += cos(uTime * 1.6 + uPhase + hNorm * 2.4) * 1.6 * hCan;
+    } else if (uAnimType == 3) {
+      // Konbini Nobori Banner Flag Flutter
+      float hFl = smstep(0.20, 1.0, hNorm);
+      localShift.y += sin(uTime * 6.2 - hNorm * 9.5 + uPhase) * 2.6 * hFl;
+      localShift.x += cos(uTime * 4.4 - hNorm * 6.0 + uPhase) * 0.9 * hFl;
+    } else if (uAnimType == 4 && zFloat > 12.0) {
+      // Kei Van gentle engine idle hum
+      localZ += sin(uTime * 28.0) * 0.28;
+    }
+  }
+
+  localXY = localXY * radialScale + localShift;
+  float totalRot = uObjRot + localYaw;
+  float cr = cos(totalRot), sr = sin(totalRot);
+  vec2 objXY = vec2(localXY.x * cr - localXY.y * sr, localXY.x * sr + localXY.y * cr) * uObjScale;
+  float wz = (uObjPos.z + localZ * uObjScale) * uFlipZ;
+
+  vec2 worldXY = uObjPos.xy + objXY;
+  if (uIsShadow == 1) {
+    worldXY += wz * uShadowVec;
+    wz = 0.25;
+  }
+
+  float rx = worldXY.x * uCamRot.x - worldXY.y * uCamRot.y;
+  float ry = worldXY.x * uCamRot.y + worldXY.y * uCamRot.x;
+
+  float sx = uCenter.x + rx * uZoom;
+  float sy = uCenter.y + (ry * uSquash - wz) * uZoom;
+
+  vec2 ndc = vec2((sx / uViewport.x) * 2.0 - 1.0, 1.0 - (sy / uViewport.y) * 2.0);
+  // Exact 3D orthographic depth along isometric camera ray!
+  float depth = -(ry * uCosPitch + wz * uSquash);
+  float ndcZ = clamp(depth / 2600.0, -0.96, 0.96);
+  if (uIsShadow == 1) {
+    ndcZ = clamp(-(ry * uCosPitch + 0.45 * uSquash) / 2600.0, -0.96, 0.96);
+  }
+
+  gl_Position = vec4(ndc, ndcZ, 1.0);
+  vUV = aQuad;
+  vZFloat = zFloat;
+  vHNorm = hNorm;
+  vYawTotal = totalRot;
+  vWorldPos = vec3(worldXY, wz);
+}`;
+
+const STACK_FS = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2DArray;
+
+uniform sampler2DArray uColorTex;
+uniform sampler2DArray uNormalTex;
+uniform sampler2DArray uEmisTex;
+uniform float uHasEmis;
+uniform vec3 uVolSize;
+uniform float uSubSteps;
+uniform float uPedestalH;
+uniform float uIsChibi;
+uniform int uAnimType;
+uniform float uTime;
+
+uniform vec2 uEyeBand;
+uniform float uBlink;
+
+uniform vec3 uSunDir;
+uniform vec3 uShMul;
+uniform vec3 uMidMul;
+uniform vec3 uLitMul;
+uniform float uEmisGlow;
+uniform float uNightW;
+uniform float uSnowCover;
+uniform float uLightingOn;
+uniform int uIsShadow;
+uniform float uClipShadowPlinth;
+uniform vec4 uShadowColor;
+uniform float uFlipZ;
+
+in vec2 vUV;
+in float vZFloat;
+in float vHNorm;
+in float vYawTotal;
+in vec3 vWorldPos;
+
+out vec4 outColor;
+
+void main() {
+  int maxZ = int(uVolSize.z) - 1;
+  int z0 = clamp(int(floor(vZFloat)), 0, maxZ);
+  int z1 = min(maxZ, z0 + 1);
+  float zf = fract(vZFloat);
+
+  ivec2 px = clamp(ivec2(floor(vUV * uVolSize.xy)), ivec2(0), ivec2(uVolSize.xy) - 1);
+  vec4 c0 = texelFetch(uColorTex, ivec3(px, z0), 0);
+
+  vec3 baseCol = c0.rgb;
+  vec4 nSample = texelFetch(uNormalTex, ivec3(px, z0), 0);
+  float emi = (uHasEmis > 0.5) ? texelFetch(uEmisTex, ivec3(px, z0), 0).r : 0.0;
+
+  if (uSubSteps > 1.5) {
+    // Sub-slice Z interpolation -> mathematically eliminates horizontal stair-step 断层!
+    vec4 c1 = texelFetch(uColorTex, ivec3(px, z1), 0);
+    float aMix = mix(c0.a, c1.a, zf);
+    if (aMix < 0.48) discard;
+    if (c0.a < 0.5 || (zf >= 0.5 && c1.a >= 0.5)) {
+      baseCol = c1.rgb;
+    }
+    vec4 n1 = texelFetch(uNormalTex, ivec3(px, z1), 0);
+    nSample = mix(nSample, n1, zf);
+  } else {
+    if (c0.a < 0.5) discard;
+  }
+
+  if (uIsShadow == 1) {
+    if (uClipShadowPlinth > 0.5 && (abs(vWorldPos.x) > 219.0 || abs(vWorldPos.y) > 179.0)) discard;
+    outColor = uShadowColor;
+    return;
+  }
+
+  vec3 localN = normalize(nSample.rgb * 2.0 - 1.0);
+  float ao = nSample.a;
+
+  // LIVE REAL-TIME EYE BLINKING on front-facing anime eyes!
+  if (uIsChibi > 0.5 && uBlink > 0.02 && localN.y > 0.42) {
+    float xDist = abs(vUV.x - 0.5);
+    if (xDist < 0.215 && vHNorm >= uEyeBand.x && vHNorm <= uEyeBand.y) {
+      float lidPos = mix(uEyeBand.y + 0.005, uEyeBand.x - 0.002, uBlink);
+      if (vHNorm > lidPos) {
+        // Gentle curved anime eyelid close + crisp dark lash line
+        float lashBand = lidPos + 0.015;
+        if (vHNorm < lashBand) {
+          baseCol = vec3(0.22, 0.14, 0.18);
+        } else {
+          // Warm peach anime eyelid (only overwrite darker/saturated iris/sclera pixels, keep bangs!)
+          float isHairBang = step(0.18, abs(baseCol.b - baseCol.r)) * step(baseCol.r, 0.55);
+          if (isHairBang < 0.5) {
+            baseCol = mix(baseCol, vec3(0.99, 0.88, 0.81), 0.92);
+          }
+        }
+      }
+    }
+  }
+
+  // Dynamic Traffic Light Green -> Amber -> Red LED Cycling!
+  if (uAnimType == 5 && emi > 0.2) {
+    float cyc = mod(uTime, 9.0);
+    bool isGreen = (baseCol.g > baseCol.r + 0.25 && baseCol.g > 0.6);
+    bool isRed   = (baseCol.r > baseCol.g + 0.30 && baseCol.r > 0.65);
+    bool isAmber = (baseCol.r > 0.7 && baseCol.g > 0.55 && baseCol.b < 0.35);
+    if (isGreen) emi = (cyc < 4.8) ? 1.0 : 0.06;
+    if (isAmber) emi = (cyc >= 4.8 && cyc < 6.2) ? 1.0 : 0.06;
+    if (isRed)   emi = (cyc >= 6.2) ? 1.0 : 0.06;
+    if (emi < 0.1) baseCol *= 0.28;
+  }
+
+  // Rotate normal into world space
+  float cr = cos(vYawTotal), sr = sin(vYawTotal);
+  vec3 worldN = normalize(vec3(localN.x * cr - localN.y * sr, localN.x * sr + localN.y * cr, localN.z));
+
+  vec3 col = baseCol;
+
+  // Real-time 3D Normal Snow Accumulation!
+  if (uSnowCover > 0.02 && emi < 0.25) {
+    float snowMask = 0.0;
+    if (uIsChibi > 0.5) {
+      bool isCrown = (vHNorm >= 0.78);
+      bool isPed = (vZFloat < uPedestalH && vZFloat >= uPedestalH - 2.5);
+      if ((isCrown && worldN.z > 0.56) || (isPed && worldN.z > 0.68)) {
+        snowMask = smoothstep(0.55, 0.85, worldN.z);
+      }
+    } else {
+      snowMask = smoothstep(0.56, 0.84, worldN.z);
+    }
+    float jitter = fract(sin(dot(vec2(px), vec2(12.9898, 78.233)) + float(z0) * 0.37) * 43758.5453);
+    float sAmt = clamp(uSnowCover * (1.25 - jitter * 0.35) * snowMask, 0.0, 1.0);
+    vec3 snowCol = mix(vec3(0.95, 0.97, 1.0), vec3(0.76, 0.84, 0.97), uNightW);
+    col = mix(col, snowCol, sAmt * 0.92);
+  }
+
+  // 3D Directional Lighting + Soft Anime Figurine Cel Shading + Konbini Night Warm Bounce!
+  if (uLightingOn > 0.5) {
+    if (emi > 0.35) {
+      float pulse = 1.0 + 0.06 * sin(uTime * 3.8 + vWorldPos.x * 0.04);
+      float boost = mix(1.04, 1.24 * pulse, uEmisGlow);
+      col = min(vec3(1.0), col * boost + vec3(0.06, 0.05, 0.03) * uEmisGlow * emi);
+    } else {
+      float ndl = dot(worldN, uSunDir);
+      vec3 shade;
+      if (uIsChibi > 0.5) {
+        // Crisp 3-step anime pixel-art cel shading (authentic pixel-art punch, zero clay mud!)
+        float tier = (ndl > 0.24) ? 1.0 : ((ndl > -0.18) ? 0.54 : 0.0);
+        vec3 sLo = mix(vec3(1.0), uShMul, 0.58);
+        vec3 sMid = mix(vec3(1.0), uMidMul, 0.84);
+        vec3 sHi = mix(vec3(1.0), uLitMul, 0.92);
+        shade = (tier > 0.8 ? sHi : (tier > 0.2 ? sMid : sLo)) * mix(1.0, ao, 0.45);
+        // Warm Konbini storefront & streetlamp bounce light on figurines at night!
+        if (uNightW > 0.2) {
+          float frontWarm = max(0.0, worldN.z * 0.4 + 0.55);
+          shade += vec3(0.24, 0.21, 0.17) * uNightW * frontWarm;
+        }
+      } else {
+        // Crisp hard-step 3-tone architectural pixel shading
+        vec3 shade3 = (ndl > 0.34) ? uLitMul : ((ndl > -0.08) ? uMidMul : uShMul);
+        shade = shade3 * ao;
+        // Warm store & streetlamp spill at night on nearby buildings
+        if (uNightW > 0.2) {
+          float distStore = length(vWorldPos.xy - vec2(-22.0, -56.0));
+          float storeGlow = exp(-distStore * 0.0085) * 0.30 * uNightW;
+          shade += vec3(1.0, 0.82, 0.56) * storeGlow;
+        }
+      }
+      col = clamp(col * shade, 0.0, 1.0);
+    }
+  }
+
+  // Wet reflection pass darkens & slightly tints mirror image
+  if (uFlipZ < 0.0) {
+    col *= mix(0.68, 0.92, emi);
+  }
+
+  // Pack emissive flag lightly into alpha? Keep alpha=1.0 for opaque, outline pass uses alpha > 0.5
+  outColor = vec4(col, 1.0);
+}`;
+
+// --- 3. 3D Isometric Japanese Street Ground Plinth Shader (with Wet Mirror Reflections & Light Pools!) ---
+const GROUND_VS = `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 aPos;  // world x, y, z
+layout(location = 1) in vec2 aUV;
+layout(location = 2) in vec3 aNorm;
+
+uniform vec2 uViewport;
+uniform vec2 uCenter;
+uniform float uZoom;
+uniform vec2 uCamRot;
+uniform float uSquash;
+uniform float uCosPitch;
+
+out vec2 vUV;
+out vec3 vWorldPos;
+out vec3 vNorm;
+out vec2 vScreenUV;
+
+void main() {
+  float rx = aPos.x * uCamRot.x - aPos.y * uCamRot.y;
+  float ry = aPos.x * uCamRot.y + aPos.y * uCamRot.x;
+  float sx = uCenter.x + rx * uZoom;
+  float sy = uCenter.y + (ry * uSquash - aPos.z) * uZoom;
+
+  vec2 ndc = vec2((sx / uViewport.x) * 2.0 - 1.0, 1.0 - (sy / uViewport.y) * 2.0);
+  float depth = -(ry * uCosPitch + aPos.z * uSquash);
+  float ndcZ = clamp(depth / 2600.0, -0.96, 0.96);
+
+  gl_Position = vec4(ndc, ndcZ, 1.0);
+  vUV = aUV;
+  vWorldPos = aPos;
+  vNorm = aNorm;
+  vScreenUV = ndc * 0.5 + 0.5;
+}`;
+
+const GROUND_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uGroundTex;
+uniform sampler2D uReflTex;
+uniform vec3 uSunDir;
+uniform vec3 uShMul;
+uniform vec3 uMidMul;
+uniform vec3 uLitMul;
+uniform float uNightW;
+uniform float uEmisGlow;
+uniform float uWetness;
+uniform float uSnowCover;
+uniform float uTime;
+uniform float uLightingOn;
+
+in vec2 vUV;
+in vec3 vWorldPos;
+in vec3 vNorm;
+in vec2 vScreenUV;
+
+out vec4 outColor;
+
+void main() {
+  bool isTop = (vNorm.z > 0.5);
+  vec3 col;
+
+  if (isTop) {
+    col = texture(uGroundTex, vUV).rgb;
+    // Wet darkening of pavement & asphalt
+    col *= mix(1.0, 0.72, uWetness * (0.6 + 0.4 * uNightW));
+
+    // Real-time Snow blanket on sidewalk & asphalt (warm doorway stays slightly clearer!)
+    if (uSnowCover > 0.02) {
+      float doorDist = length(vWorldPos.xy - vec2(12.0, -32.0));
+      float doorMelt = smoothstep(22.0, 56.0, doorDist);
+      float roadTire = (vWorldPos.y > 76.0 && vWorldPos.y < 148.0) ? 0.62 : 1.0;
+      float sAmt = clamp(uSnowCover * doorMelt * roadTire * 0.88, 0.0, 0.90);
+      vec3 snowCol = mix(vec3(0.95, 0.97, 1.0), vec3(0.68, 0.77, 0.92), uNightW);
+      col = mix(col, snowCol, sAmt);
+    }
+
+    if (uLightingOn > 0.5) {
+      col *= uMidMul;
+    }
+
+    // Dynamic Konbini Storefront, Vending Machine, Streetlamp & Kei Van Headlight Ground Pools!
+    if (uEmisGlow > 0.02) {
+      vec3 glow = vec3(0.0);
+      // Warm golden Konbini storefront spill onto forecourt sidewalk
+      float dStore = length((vWorldPos.xy - vec2(-22.0, -18.0)) * vec2(0.75, 1.25));
+      glow += vec3(1.0, 0.82, 0.52) * exp(-dStore * 0.017) * 0.55;
+      // Blind-box & drink vending cyan/pink neon pool
+      float dVend = length(vWorldPos.xy - vec2(138.0, -18.0));
+      glow += vec3(0.42, 0.86, 1.0) * exp(-dVend * 0.022) * 0.44;
+      // West & East Streetlamp warm amber pools
+      float dLampL = length(vWorldPos.xy - vec2(-188.0, 44.0));
+      float dLampR = length(vWorldPos.xy - vec2(188.0, 44.0));
+      glow += vec3(1.0, 0.78, 0.40) * (exp(-dLampL * 0.024) + exp(-dLampR * 0.024)) * 0.52;
+      // Patio mini lantern pool
+      float dPatio = length(vWorldPos.xy - vec2(-150.0, 10.0));
+      glow += vec3(1.0, 0.76, 0.42) * exp(-dPatio * 0.032) * 0.36;
+      // Kei Van warm headlight cones on asphalt!
+      float dHead = length((vWorldPos.xy - vec2(26.0, 114.0)) * vec2(0.65, 1.5));
+      glow += vec3(1.0, 0.92, 0.62) * exp(-dHead * 0.024) * 0.48;
+      // Kei Van red taillight glow on asphalt
+      float dTail = length(vWorldPos.xy - vec2(-128.0, 114.0));
+      glow += vec3(1.0, 0.24, 0.28) * exp(-dTail * 0.034) * 0.34;
+      // Crosswalk traffic light green/red glow
+      float dTraf = length(vWorldPos.xy - vec2(166.0, 74.0));
+      glow += vec3(0.28, 0.96, 0.62) * exp(-dTraf * 0.026) * 0.30;
+
+      // Soften additive pool on snow so snow stays warm ivory without blowing out!
+      float snowDamp = mix(1.0, 0.34, uSnowCover);
+      col += glow * uEmisGlow * snowDamp * (1.0 + uWetness * 0.38);
+    }
+
+    // Real-Time Wavy Inverted Wet Mirror Reflection in Rain!
+    if (uWetness > 0.02) {
+      float wave = sin(vWorldPos.y * 0.28 + uTime * 5.2) * 0.0024
+                 + cos(vWorldPos.x * 0.22 - uTime * 4.1) * 0.0016;
+      vec2 rUV = clamp(vScreenUV + vec2(wave * uWetness, 0.0), 0.002, 0.998);
+      vec4 refl = texture(uReflTex, rUV);
+      if (refl.a > 0.05) {
+        float reflStr = uWetness * mix(0.32, 0.54, uNightW) * refl.a;
+        col = mix(col, refl.rgb, reflStr);
+      }
+      // Subtle specular wet sheen on rain puddles
+      float puddle = smoothstep(0.35, 0.80, sin(vWorldPos.x * 0.045) * cos(vWorldPos.y * 0.055) + 0.5);
+      col += vec3(0.06, 0.09, 0.14) * puddle * uWetness * uNightW;
+    }
+  } else {
+    // Cutaway 3D Diorama Side Plinth (concrete slab + gravel base + slate frame)
+    float zt = clamp((vWorldPos.z + 20.0) / 20.0, 0.0, 1.0);
+    if (zt > 0.78) {
+      col = vec3(0.68, 0.71, 0.76);
+    } else if (zt > 0.30) {
+      col = vec3(0.44, 0.48, 0.56);
+    } else {
+      col = vec3(0.27, 0.31, 0.39);
+    }
+    float ndl = max(0.35, dot(vNorm, uSunDir) * 0.5 + 0.55);
+    col *= mix(uShMul, uMidMul, ndl);
+  }
+
+  outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}`;
+
+// --- 4. Post-Process Composite: Crisp Pixel Silhouette Outline + Soft Night Neon Bloom + Studio BG ---
+const POST_VS = BAKE_VS;
+const POST_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uSceneTex;
+uniform vec2 uTexel;
+uniform vec3 uBgTop;
+uniform vec3 uBgBot;
+uniform float uNightW;
+uniform float uEmisGlow;
+uniform float uOutlineStrength;
+
+in vec2 vUV;
+out vec4 outColor;
+
+void main() {
+  vec4 c = texture(uSceneTex, vUV);
+
+  // Studio sky radial gradient background
+  vec2 d = vUV - vec2(0.54, 0.50);
+  float vig = clamp(length(d * vec2(1.15, 1.0)) * 1.12, 0.0, 1.0);
+  vec3 bg = mix(uBgTop, uBgBot, clamp(1.0 - vUV.y + vig * 0.25, 0.0, 1.0));
+  if (uNightW > 0.4) {
+    bg += vec3(0.06, 0.09, 0.20) * (1.0 - vig) * uNightW;
+  }
+
+  vec3 finalCol = mix(bg, c.rgb, c.a);
+
+  // Crisp 1px pixel-art silhouette ink outline on object boundary
+  if (uOutlineStrength > 0.05 && c.a < 0.5) {
+    float aL = texture(uSceneTex, vUV + vec2(-uTexel.x, 0.0)).a;
+    float aR = texture(uSceneTex, vUV + vec2( uTexel.x, 0.0)).a;
+    float aD = texture(uSceneTex, vUV + vec2(0.0, -uTexel.y)).a;
+    float aU = texture(uSceneTex, vUV + vec2(0.0,  uTexel.y)).a;
+    float edge = max(max(aL, aR), max(aD, aU));
+    if (edge > 0.5) {
+      vec3 ink = mix(vec3(0.11, 0.13, 0.18), vec3(0.02, 0.03, 0.07), uNightW);
+      finalCol = mix(finalCol, ink, uOutlineStrength);
+    }
+  }
+
+  // Soft cinematic neon bloom around bright glowing lights at night!
+  if (uEmisGlow > 0.15) {
+    vec3 bloom = vec3(0.0);
+    for (int iy = -2; iy <= 2; iy++) {
+      for (int ix = -2; ix <= 2; ix++) {
+        vec2 off = vec2(float(ix), float(iy)) * uTexel * 3.5;
+        vec3 s = texture(uSceneTex, vUV + off).rgb;
+        float br = max(max(s.r, s.g), s.b);
+        bloom += s * smoothstep(0.90, 1.0, br);
+      }
+    }
+    bloom /= 25.0;
+    finalCol += bloom * 0.28 * uEmisGlow;
+  }
+
+  outColor = vec4(clamp(finalCol, 0.0, 1.0), 1.0);
+}`;
+
+const bakeNormalProg = createProgram(BAKE_VS, BAKE_FS);
+const stackProg = createProgram(STACK_VS, STACK_FS);
+const groundProg = createProgram(GROUND_VS, GROUND_FS);
+const postProg = createProgram(POST_VS, POST_FS);
+
+// Unit quad VAO for instanced voxel slices
+const quadVAO = gl.createVertexArray();
+gl.bindVertexArray(quadVAO);
+const quadVBO = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, quadVBO);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);
+gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+gl.bindVertexArray(null);
+
+// Fullscreen empty VAO
+const emptyVAO = gl.createVertexArray();
+
+// 1x1x1 dummy emissive texture
+const dummyEmisTex = gl.createTexture();
+gl.bindTexture(gl.TEXTURE_2D_ARRAY, dummyEmisTex);
+gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.R8, 1, 1, 1, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array([0]));
+gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+
+// ============================================================
+// HIGH-RES JAPANESE KONBINI STREET GROUND TEXTURE & 3D PLINTH
+// ============================================================
+const GROUND_W = 440, GROUND_H = 360;
+const GROUND_X0 = -GROUND_W / 2, GROUND_X1 = GROUND_W / 2;
+const GROUND_Y0 = -GROUND_H / 2, GROUND_Y1 = GROUND_H / 2;
+
+function buildStreetGroundTexture() {
+  const tw = 1100, th = 900; // 2.5x world resolution -> razor-crisp pixel street!
+  const c = document.createElement("canvas");
+  c.width = tw; c.height = th;
+  const g = c.getContext("2d");
+  const sx = (wx) => ((wx - GROUND_X0) / GROUND_W) * tw;
+  const sy = (wy) => ((wy - GROUND_Y0) / GROUND_H) * th;
+  const sw = (w) => (w / GROUND_W) * tw;
+  const sh = (h) => (h / GROUND_H) * th;
+
+  // 1) Sidewalk & Konbini Forecourt Plaza (y in [-180, +54])
+  g.fillStyle = "#dbd6ca";
+  g.fillRect(0, 0, tw, sy(54));
+
+  // Interlocking warm stone pavers on plaza
+  const tile = 16;
+  for (let wy = -180; wy < 52; wy += tile) {
+    for (let wx = -220; wx < 220; wx += tile) {
+      const n = hash01((wx + 500) * 13 + (wy + 500) * 31, 9);
+      const shade = Math.round(212 + (n - 0.5) * 12);
+      g.fillStyle = `rgb(${shade}, ${shade - 4}, ${shade - 12})`;
+      g.fillRect(Math.round(sx(wx)) + 1, Math.round(sy(wy)) + 1, Math.ceil(sw(tile)) - 2, Math.ceil(sh(tile)) - 2);
+    }
+  }
+
+  // Konbini Forecourt Special Cream Stone Deck (around store & vending bay)
+  g.fillStyle = "#e6e0d2";
+  g.fillRect(sx(-148), sy(-162), sw(346), sh(184));
+  g.strokeStyle = "#cbc3b4";
+  g.lineWidth = 2;
+  for (let wx = -148; wx <= 198; wx += 14) {
+    g.beginPath(); g.moveTo(sx(wx), sy(-162)); g.lineTo(sx(wx), sy(22)); g.stroke();
+  }
+  for (let wy = -162; wy <= 22; wy += 14) {
+    g.beginPath(); g.moveTo(sx(-148), sy(wy)); g.lineTo(sx(198), sy(wy)); g.stroke();
+  }
+
+  // Subtle decorative terracotta brick border framing the Konbini sidewalk
+  g.fillStyle = "#c2a896";
+  g.fillRect(sx(-220), sy(22), sw(440), sh(5));
+  g.fillRect(sx(-220), sy(-174), sw(440), sh(5));
+
+  // Iconic Japanese Yellow Tactile Paving Blocks (点字ブロック) along the sidewalk edge!
+  g.fillStyle = "#e8bc3c";
+  g.fillRect(sx(-212), sy(36), sw(424), sh(9));
+  g.fillStyle = "#cfa024";
+  for (let wx = -210; wx < 210; wx += 9) {
+    g.fillRect(sx(wx), sy(36), 2, sh(9));
+    // Tactile ridges
+    g.fillRect(sx(wx + 2), sy(38), sw(5), 2);
+    g.fillRect(sx(wx + 2), sy(41), sw(5), 2);
+    g.fillRect(sx(wx + 2), sy(43), sw(5), 2);
+  }
+  // Yellow tactile branch leading into crosswalk!
+  g.fillStyle = "#e8bc3c";
+  g.fillRect(sx(120), sy(44), sw(16), sh(8));
+
+  // Raised Concrete Curbstone (y in [49, 57])
+  g.fillStyle = "#b8bec8";
+  g.fillRect(0, sy(49), tw, sh(8));
+  g.fillStyle = "#949ca8";
+  for (let wx = -220; wx < 220; wx += 22) {
+    g.fillRect(sx(wx), sy(49), 2, sh(8));
+  }
+  g.fillStyle = "#7a8290";
+  g.fillRect(0, sy(56), tw, sh(3));
+
+  // 2) Two-Lane Charcoal Japanese Asphalt Street (y in [58, 180])
+  g.fillStyle = "#3f4552";
+  g.fillRect(0, sy(58), tw, th - sy(58));
+  // Subtle micro-asphalt aggregate grain
+  for (let i = 0; i < 6500; i++) {
+    const gx = Math.floor(hash01(i, 11) * tw);
+    const gy = Math.floor(sy(58) + hash01(i, 12) * (th - sy(58)));
+    const bright = hash01(i, 13) > 0.5 ? "rgba(255,255,255,0.045)" : "rgba(0,0,0,0.08)";
+    g.fillStyle = bright;
+    g.fillRect(gx, gy, 3, 3);
+  }
+
+  // Storm drain grates along curb gutter
+  for (const dx of [-130, -18, 68]) {
+    g.fillStyle = "#2b303a";
+    g.fillRect(sx(dx), sy(60), sw(16), sh(7));
+    g.fillStyle = "#5c6474";
+    for (let k = 2; k < 15; k += 3) {
+      g.fillRect(sx(dx + k), sy(61), 2, sh(5));
+    }
+  }
+
+  // Subtle cast-iron Tokyo Manhole Cover in road
+  const mhx = sx(-12), mhy = sy(116), mhr = sw(11);
+  g.beginPath(); g.arc(mhx, mhy, mhr, 0, Math.PI * 2);
+  g.fillStyle = "#525a6a"; g.fill();
+  g.lineWidth = 3; g.strokeStyle = "#2d3340"; g.stroke();
+  g.beginPath(); g.arc(mhx, mhy, mhr * 0.65, 0, Math.PI * 2);
+  g.strokeStyle = "#6c768a"; g.lineWidth = 2; g.stroke();
+
+  // Road White Side Edge Line
+  g.fillStyle = "#e8e6de";
+  g.fillRect(0, sy(66), tw, sh(3));
+  g.fillRect(0, sy(168), tw, sh(3));
+
+  // Dashed Center Road Divider Line (y = 117)
+  g.fillStyle = "#f2efe6";
+  for (let wx = -212; wx < 78; wx += 36) {
+    g.fillRect(sx(wx), sy(115), sw(20), sh(4));
+  }
+  g.fillRect(sx(172), sy(115), sw(24), sh(4));
+
+  // Bold White Japanese Stop Line before crosswalk (x = 82)
+  g.fillStyle = "#f4f2eb";
+  g.fillRect(sx(78), sy(70), sw(6), sh(44));
+
+  // Bold Japanese Zebra Crosswalk (横断歩道, x in [96, 158])!
+  for (let wy = 73; wy <= 156; wy += 16) {
+    g.fillStyle = "#f4f2eb";
+    g.fillRect(sx(96), sy(wy), sw(60), sh(9));
+  }
+
+  // White Curbside Delivery Bay Box on West road side (where Kei Van parks!)
+  g.strokeStyle = "rgba(244, 242, 235, 0.72)";
+  g.lineWidth = 4;
+  g.strokeRect(sx(-128), sy(82), sw(136), sh(62));
+
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, c);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return tex;
+}
+
+const groundTex = buildStreetGroundTexture();
+
+// Build Ground Plinth Geometry (top face + 4 cutaway side walls)
+const groundVAO = gl.createVertexArray();
+gl.bindVertexArray(groundVAO);
+const x0 = GROUND_X0, x1 = GROUND_X1, y0 = GROUND_Y0, y1 = GROUND_Y1, zBot = -20;
+const gVerts = new Float32Array([
+  // Top face (z = 0, normal = 0,0,1)
+  x0, y0, 0, 0, 0, 0, 0, 1,
+  x1, y0, 0, 1, 0, 0, 0, 1,
+  x1, y1, 0, 1, 1, 0, 0, 1,
+  x0, y0, 0, 0, 0, 0, 0, 1,
+  x1, y1, 0, 1, 1, 0, 0, 1,
+  x0, y1, 0, 0, 1, 0, 0, 1,
+  // Front wall (+y = y1)
+  x0, y1, 0, 0, 0, 0, 1, 0,
+  x1, y1, 0, 1, 0, 0, 1, 0,
+  x1, y1, zBot, 1, 1, 0, 1, 0,
+  x0, y1, 0, 0, 0, 0, 1, 0,
+  x1, y1, zBot, 1, 1, 0, 1, 0,
+  x0, y1, zBot, 0, 1, 0, 1, 0,
+  // Back wall (-y = y0)
+  x1, y0, 0, 0, 0, 0, -1, 0,
+  x0, y0, 0, 1, 0, 0, -1, 0,
+  x0, y0, zBot, 1, 1, 0, -1, 0,
+  x1, y0, 0, 0, 0, 0, -1, 0,
+  x0, y0, zBot, 1, 1, 0, -1, 0,
+  x1, y0, zBot, 0, 1, 0, -1, 0,
+  // Right wall (+x = x1)
+  x1, y1, 0, 0, 0, 1, 0, 0,
+  x1, y0, 0, 1, 0, 1, 0, 0,
+  x1, y0, zBot, 1, 1, 1, 0, 0,
+  x1, y1, 0, 0, 0, 1, 0, 0,
+  x1, y0, zBot, 1, 1, 1, 0, 0,
+  x1, y1, zBot, 0, 1, 1, 0, 0,
+  // Left wall (-x = x0)
+  x0, y0, 0, 0, 0, -1, 0, 0,
+  x0, y1, 0, 1, 0, -1, 0, 0,
+  x0, y1, zBot, 1, 1, -1, 0, 0,
+  x0, y0, 0, 0, 0, -1, 0, 0,
+  x0, y1, zBot, 1, 1, -1, 0, 0,
+  x0, y0, zBot, 0, 1, -1, 0, 0,
+]);
+const gVBO = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, gVBO);
+gl.bufferData(gl.ARRAY_BUFFER, gVerts, gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
+gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 32, 12);
+gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 32, 20);
+gl.bindVertexArray(null);
+
+// ============================================================
+// FBO MANAGEMENT (Main Scene FBO + Wet Mirror Reflection FBO)
+// ============================================================
+let sceneFbo = null, sceneTex = null, sceneDepth = null, fboW = 0, fboH = 0;
+let reflFbo = null, reflTex = null, reflDepth = null, reflW = 0, reflH = 0;
+
+function ensureFBOs(cw, ch) {
+  if (fboW === cw && fboH === ch) return;
+  fboW = cw; fboH = ch;
+  if (sceneFbo) { gl.deleteFramebuffer(sceneFbo); gl.deleteTexture(sceneTex); gl.deleteRenderbuffer(sceneDepth); }
+  sceneFbo = gl.createFramebuffer();
+  sceneTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, sceneTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, cw, ch, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  sceneDepth = gl.createRenderbuffer();
+  gl.bindRenderbuffer(gl.RENDERBUFFER, sceneDepth);
+  gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH24_STENCIL8, cw, ch);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sceneTex, 0);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, sceneDepth);
+
+  // Half-res reflection FBO
+  reflW = Math.max(256, cw >> 1);
+  reflH = Math.max(256, ch >> 1);
+  if (reflFbo) { gl.deleteFramebuffer(reflFbo); gl.deleteTexture(reflTex); gl.deleteRenderbuffer(reflDepth); }
+  reflFbo = gl.createFramebuffer();
+  reflTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, reflTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, reflW, reflH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  reflDepth = gl.createRenderbuffer();
+  gl.bindRenderbuffer(gl.RENDERBUFFER, reflDepth);
+  gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, reflW, reflH);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, reflFbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, reflTex, 0);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, reflDepth);
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+
+// ============================================================
+// ASSET UPLOADER (Unpack 2D Tile Atlas -> TEXTURE_2D_ARRAY + GPU Bake Normals)
+// ============================================================
+const bakeFbo = gl.createFramebuffer();
+
+async function uploadAsset(meta) {
+  const img = await loadImage(meta.atlas);
+  const { w, h, slices, cols } = meta;
+  const c = document.createElement("canvas");
+  c.width = img.width; c.height = img.height;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(img, 0, 0);
+  const fullData = g.getImageData(0, 0, img.width, img.height).data;
+
+  // Repack 2D tile-grid atlas into contiguous [slices, h, w, 4] array for TEXTURE_2D_ARRAY
+  const rgba3D = new Uint8Array(w * h * slices * 4);
+  for (let z = 0; z < slices; z++) {
+    const rr = Math.floor(z / cols);
+    const cc = z % cols;
+    const ox = cc * w, oy = rr * h;
+    const dstLayer = z * w * h * 4;
+    for (let y = 0; y < h; y++) {
+      const srcRow = ((oy + y) * img.width + ox) * 4;
+      rgba3D.set(fullData.subarray(srcRow, srcRow + w * 4), dstLayer + y * w * 4);
+    }
+  }
+
+  const colorTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, colorTex);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, w, h, slices, 0, gl.RGBA, gl.UNSIGNED_BYTE, rgba3D);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+  // Optional Emissive 3D Texture
+  let emisTex = dummyEmisTex;
+  let hasEmis = false;
+  if (meta.emissive) {
+    const eImg = await loadImage(meta.emissive);
+    const ec = document.createElement("canvas");
+    ec.width = eImg.width; ec.height = eImg.height;
+    const eg = ec.getContext("2d", { willReadFrequently: true });
+    eg.drawImage(eImg, 0, 0);
+    const eData = eg.getImageData(0, 0, eImg.width, eImg.height).data;
+    const emi3D = new Uint8Array(w * h * slices);
+    for (let z = 0; z < slices; z++) {
+      const rr = Math.floor(z / cols), cc = z % cols;
+      const ox = cc * w, oy = rr * h;
+      const dstLayer = z * w * h;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          emi3D[dstLayer + y * w + x] = eData[((oy + y) * eImg.width + (ox + x)) * 4];
+        }
+      }
+    }
+    emisTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, emisTex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.R8, w, h, slices, 0, gl.RED, gl.UNSIGNED_BYTE, emi3D);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    hasEmis = true;
+  }
+
+  // Bake Smooth 3D Outward Normals + AO directly on GPU!
+  const normalTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, normalTex);
+  gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, w, h, slices, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+  gl.disable(gl.DEPTH_TEST);
+  gl.disable(gl.BLEND);
+  gl.useProgram(bakeNormalProg);
+  gl.bindVertexArray(emptyVAO);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, colorTex);
+  gl.uniform1i(gl.getUniformLocation(bakeNormalProg, "uColorTex"), 0);
+  gl.uniform3i(gl.getUniformLocation(bakeNormalProg, "uSize"), w, h, slices);
+  gl.uniform1i(gl.getUniformLocation(bakeNormalProg, "uRadius"), meta.chibi ? 2 : 1);
+  const uLayerLoc = gl.getUniformLocation(bakeNormalProg, "uLayer");
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, bakeFbo);
+  gl.viewport(0, 0, w, h);
+  for (let z = 0; z < slices; z++) {
+    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, normalTex, 0, z);
+    gl.uniform1i(uLayerLoc, z);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+  return {
+    ...meta, colorTex, normalTex, emisTex, hasEmis,
+  };
+}
+
+// Uniform location caches
+const S_LOC = {};
+for (const u of [
+  "uViewport","uCenter","uZoom","uCamRot","uSquash","uCosPitch",
+  "uObjPos","uObjRot","uObjScale","uSpacing","uFlipZ","uBloom","uMaxSlice",
+  "uVolSize","uSubSteps","uPedestalH","uIsChibi","uAnimType","uTime","uPhase","uLiveMotion",
+  "uEyeBand","uBlink","uSunDir","uShadowVec","uIsShadow","uClipShadowPlinth","uShadowColor",
+  "uShMul","uMidMul","uLitMul","uEmisGlow","uNightW","uSnowCover","uLightingOn",
+  "uColorTex","uNormalTex","uEmisTex","uHasEmis",
+]) S_LOC[u] = gl.getUniformLocation(stackProg, u);
+
+const G_LOC = {};
+for (const u of [
+  "uViewport","uCenter","uZoom","uCamRot","uSquash","uCosPitch",
+  "uGroundTex","uReflTex","uSunDir","uShMul","uMidMul","uLitMul",
+  "uNightW","uEmisGlow","uWetness","uSnowCover","uTime","uLightingOn",
+]) G_LOC[u] = gl.getUniformLocation(groundProg, u);
+
+const P_LOC = {};
+for (const u of [
+  "uSceneTex","uTexel","uBgTop","uBgBot","uNightW","uEmisGlow","uOutlineStrength",
+]) P_LOC[u] = gl.getUniformLocation(postProg, u);
+
+// Compute crisp anime blink amount (0=open, 1=closed) with natural staggered timing
+function computeBlink(t, phase) {
+  if (!state.liveMotion) return 0;
+  const cyc = (t + phase * 1.37) % 3.35;
+  if (cyc > 0.16) return 0;
+  return Math.sin((cyc / 0.16) * Math.PI);
+}
+
+// ============================================================
+// COMPLETE JAPANESE KONBINI STREET SCENE LAYOUT
+// ============================================================
+function getStreetItems() {
+  const b = state.bloom;
+  return [
+    // Flagship AI-MART 24H Konbini Building (center-back)
+    { id: "konbini_store", x: -24,  y: -102, z: 0, rot: 0,    scale: 1.0,  spacing: 0.72, bloom: b.store,   anim: 0, phase: 0.0 },
+    // East Alcove: AI-Chan Blind-Box Vending Machine (180 slices) + Red Drink Vending + Trash Bins
+    { id: "trash_bins",    x: 90,   y: -66,  z: 0, rot: 0,    scale: 0.90, spacing: 0.72, bloom: b.props,   anim: 0, phase: 0.2 },
+    { id: "machine",       x: 132,  y: -68,  z: 0, rot: 0,    scale: 1.24, spacing: 0.48, bloom: b.machine, anim: 0, phase: 0.4 },
+    { id: "drink_vending", x: 184,  y: -68,  z: 0, rot: 0,    scale: 0.96, spacing: 0.74, bloom: b.vending, anim: 0, phase: 0.6 },
+
+    // Three Living Animated Sculpted Pixel-Art AI Girls on the Konbini Forecourt Sidewalk!
+    { id: "dafeiyu",       x: -54,  y: 12,   z: 0, rot: 14,   scale: 0.84, spacing: 0.50, bloom: b.dafeiyu, anim: 1, phase: 0.3 },
+    { id: "daju",          x: 16,   y: 18,   z: 0, rot: -4,   scale: 0.84, spacing: 0.50, bloom: b.daju,    anim: 1, phase: 2.1 },
+    { id: "hakimi",        x: 86,   y: 12,   z: 0, rot: -18,  scale: 0.84, spacing: 0.49, bloom: b.hakimi,  anim: 1, phase: 3.9 },
+
+    // West Forecourt: Outdoor Konbini Patio Umbrella Table + Parked Bicycle + Sakura Trees!
+    { id: "patio_set",     x: -154, y: 4,    z: 0, rot: 12,   scale: 0.95, spacing: 0.74, bloom: b.props,   anim: 0, phase: 0.8 },
+    { id: "bicycle",       x: -162, y: -56,  z: 0, rot: 82,   scale: 0.95, spacing: 0.74, bloom: b.props,   anim: 0, phase: 1.0 },
+    { id: "sakura_tree",   x: -182, y: -124, z: 0, rot: 18,   scale: 1.05, spacing: 0.75, bloom: b.trees,   anim: 2, phase: 0.5 },
+    { id: "sakura_tree",   x: 184,  y: -132, z: 0, rot: 142,  scale: 0.96, spacing: 0.75, bloom: b.trees,   anim: 2, phase: 2.4 },
+
+    // Sidewalk Details: Fluttering Nobori Flags, Red Japanese Postbox, Streetlamps, Utility Poles
+    { id: "nobori_flag",   x: -102, y: 28,   z: 0, rot: 8,    scale: 0.86, spacing: 0.72, bloom: b.props,   anim: 3, phase: 0.2 },
+    { id: "nobori_flag",   x: 144,  y: 26,   z: 0, rot: -10,  scale: 0.86, spacing: 0.72, bloom: b.props,   anim: 3, phase: 1.9 },
+    { id: "postbox",       x: 192,  y: 22,   z: 0, rot: -12,  scale: 0.92, spacing: 0.74, bloom: b.props,   anim: 0, phase: 1.2 },
+    { id: "street_lamp",   x: -192, y: 44,   z: 0, rot: 0,    scale: 0.92, spacing: 0.76, bloom: b.poles,   anim: 0, phase: 0.0 },
+    { id: "street_lamp",   x: 192,  y: 44,   z: 0, rot: 180,  scale: 0.92, spacing: 0.76, bloom: b.poles,   anim: 0, phase: 0.5 },
+    { id: "utility_pole",  x: -198, y: -34,  z: 0, rot: 8,    scale: 0.94, spacing: 0.78, bloom: b.poles,   anim: 0, phase: 0.0 },
+    { id: "utility_pole",  x: 198,  y: -34,  z: 0, rot: 172,  scale: 0.94, spacing: 0.78, bloom: b.poles,   anim: 0, phase: 0.5 },
+
+    // Front Asphalt Road: Traffic Light at Zebra Crosswalk + Boxy Japanese Kei Delivery Van!
+    { id: "traffic_light", x: 172,  y: 58,   z: 0, rot: 0,    scale: 0.95, spacing: 0.76, bloom: b.poles,   anim: 5, phase: 0.0 },
+    { id: "kei_van",       x: -60 + state.vanXOffset, y: 112, z: 0, rot: 0, scale: 1.0, spacing: 0.74, bloom: b.van, anim: 4, phase: 0.0 },
+  ];
+}
+
+// Helper to draw a list of voxel stack items
+function drawStackList(items, cam, env, opts = {}) {
+  const { flipZ = 1.0, isShadow = 0, vpW, vpH } = opts;
+  gl.useProgram(stackProg);
+  gl.bindVertexArray(quadVAO);
+
+  gl.uniform2f(S_LOC.uViewport, vpW, vpH);
+  gl.uniform2f(S_LOC.uCenter, cam.cx, cam.cy);
+  gl.uniform1f(S_LOC.uZoom, cam.zoom);
+  gl.uniform2f(S_LOC.uCamRot, cam.ca, cam.sa);
+  gl.uniform1f(S_LOC.uSquash, state.squash);
+  gl.uniform1f(S_LOC.uCosPitch, cam.cosPitch);
+  gl.uniform1f(S_LOC.uFlipZ, flipZ);
+  gl.uniform1i(S_LOC.uIsShadow, isShadow);
+  gl.uniform1f(S_LOC.uClipShadowPlinth, state.mode === "diorama" ? 1.0 : 0.0);
+  gl.uniform2f(S_LOC.uShadowVec, env.shDx, env.shDy);
+  gl.uniform4f(S_LOC.uShadowColor, 0.08, 0.10, 0.18, env.nightW > 0.45 ? 0.28 : 0.20);
+  gl.uniform3f(S_LOC.uSunDir, env.lx, env.ly, env.lz);
+  gl.uniform3fv(S_LOC.uShMul, env.shMul);
+  gl.uniform3fv(S_LOC.uMidMul, env.midMul);
+  gl.uniform3fv(S_LOC.uLitMul, env.litMul);
+  gl.uniform1f(S_LOC.uEmisGlow, env.emisGlow);
+  gl.uniform1f(S_LOC.uNightW, env.nightW);
+  gl.uniform1f(S_LOC.uSnowCover, state.snowCover);
+  gl.uniform1f(S_LOC.uLightingOn, state.lighting ? 1.0 : 0.0);
+  gl.uniform1f(S_LOC.uTime, state.simTime);
+  gl.uniform1f(S_LOC.uLiveMotion, state.liveMotion ? 1.0 : 0.0);
+  gl.uniform1i(S_LOC.uColorTex, 0);
+  gl.uniform1i(S_LOC.uNormalTex, 1);
+  gl.uniform1i(S_LOC.uEmisTex, 2);
+
+  for (const it of items) {
+    if (it.bloom <= 0.002) continue;
+    const a = gpuAssets.get(it.id);
+    if (!a) continue;
+
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, a.colorTex);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, a.normalTex);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY, a.emisTex);
+
+    // Use 2x sub-slices for AI girls & key hero props -> ZERO horizontal 断层 & zero moiré!
+    const isHiProp = (a.chibi || it.id === "machine" || it.id === "kei_van" || it.id === "patio_set" || it.id === "konbini_store");
+    const subSteps = (isShadow || flipZ < 0) ? 0.5 : (a.chibi ? 2.0 : (isHiProp ? 1.5 : 1.0));
+    const maxSl = it.maxSlice != null ? it.maxSlice : a.slices;
+    const instances = Math.max(1, Math.ceil(maxSl * subSteps));
+
+    gl.uniform3f(S_LOC.uObjPos, it.x, it.y, it.z || 0);
+    gl.uniform1f(S_LOC.uObjRot, (it.rot || 0) * Math.PI / 180);
+    gl.uniform1f(S_LOC.uObjScale, it.scale || 1.0);
+    gl.uniform1f(S_LOC.uSpacing, it.spacing);
+    gl.uniform1f(S_LOC.uBloom, it.bloom);
+    gl.uniform1f(S_LOC.uMaxSlice, maxSl);
+    gl.uniform3f(S_LOC.uVolSize, a.w, a.h, a.slices);
+    gl.uniform1f(S_LOC.uSubSteps, subSteps);
+    gl.uniform1f(S_LOC.uPedestalH, a.pedestalHeight || 0);
+    gl.uniform1f(S_LOC.uIsChibi, a.chibi ? 1.0 : 0.0);
+    gl.uniform1i(S_LOC.uAnimType, it.anim || 0);
+    gl.uniform1f(S_LOC.uPhase, it.phase || 0);
+    gl.uniform1f(S_LOC.uHasEmis, a.hasEmis ? 1.0 : 0.0);
+
+    const eb = a.eyeBand || [0.56, 0.65];
+    gl.uniform2f(S_LOC.uEyeBand, eb[0], eb[1]);
+    gl.uniform1f(S_LOC.uBlink, (a.chibi && it.anim === 1) ? computeBlink(state.simTime, it.phase || 0) : 0.0);
+
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, instances);
+  }
+}
+
+// ============================================================
+// 2D ARTISTIC OVERLAY: OVERHEAD TOKYO POWER LINES + SAKURA / RAIN / SNOW
+// ============================================================
+function projectWorldToScreen(wx, wy, wz, cam) {
+  const rx = wx * cam.ca - wy * cam.sa;
+  const ry = wx * cam.sa + wy * cam.ca;
+  return [cam.cx + rx * cam.zoom, cam.cy + (ry * state.squash - wz) * cam.zoom];
+}
+
+function drawOverlayFX(cw, ch, cam, env) {
+  fxCtx.clearRect(0, 0, cw, ch);
+
+  // 1) Iconic Tokyo Sagging Overhead Power Lines between West & East Utility Poles!
+  if (state.mode === "diorama" && state.bloom.poles > 0.85) {
+    fxCtx.save();
+    fxCtx.strokeStyle = env.nightW > 0.45 ? "rgba(18, 24, 42, 0.78)" : "rgba(32, 38, 52, 0.62)";
+    fxCtx.lineWidth = Math.max(1.2, cam.zoom * 0.55);
+    const wireOffsets = [
+      [-12, 134], [12, 134], [-10, 121], [10, 121],
+    ];
+    for (const [dy, wz] of wireOffsets) {
+      const p0 = projectWorldToScreen(-198, -34 + dy, wz, cam);
+      const p1 = projectWorldToScreen(198, -34 + dy, wz, cam);
+      const pMid = projectWorldToScreen(0, -34 + dy, wz - 14 + Math.sin(state.simTime * 1.8 + dy) * 0.9, cam);
+      fxCtx.beginPath();
+      fxCtx.moveTo(p0[0], p0[1]);
+      fxCtx.quadraticCurveTo(pMid[0], pMid[1], p1[0], p1[1]);
+      fxCtx.stroke();
+    }
+    fxCtx.restore();
+  }
+
+  // 2) Weather & Atmosphere Particles
+  const t = state.simTime;
+  if (state.weather === "clear" && state.mode === "diorama" && env.nightW < 0.65) {
+    // Gentle Floating Pink Sakura Petals!
+    const count = 48;
+    const alpha = (1.0 - env.nightW * 1.2) * 0.85;
+    fxCtx.save();
+    for (let i = 0; i < count; i++) {
+      const speedX = 32 + hash01(i, 31) * 28;
+      const speedY = 24 + hash01(i, 32) * 24;
+      const x = ((hash01(i, 33) * cw + t * speedX + Math.sin(t * 2.1 + i) * 24) % (cw + 40)) - 20;
+      const y = ((hash01(i, 34) * ch + t * speedY) % (ch + 40)) - 20;
+      const sz = 4 + hash01(i, 35) * 4;
+      const rot = t * (1.8 + hash01(i, 36) * 2.2) + i;
+      fxCtx.save();
+      fxCtx.translate(x, y);
+      fxCtx.rotate(rot);
+      fxCtx.fillStyle = i % 3 === 0 ? `rgba(255, 224, 236, ${alpha})` : `rgba(255, 174, 204, ${alpha})`;
+      fxCtx.beginPath();
+      fxCtx.ellipse(0, 0, sz, sz * 0.52, 0, 0, Math.PI * 2);
+      fxCtx.fill();
+      fxCtx.restore();
+    }
+    fxCtx.restore();
+  } else if (state.weather === "rain") {
+    // Slanted Neon Rain Streaks + Expanding Pixel Ripples!
+    fxCtx.save();
+    const count = 130;
+    fxCtx.lineWidth = 2;
+    for (let i = 0; i < count; i++) {
+      const sp = 680 + hash01(i, 41) * 320;
+      const x = ((hash01(i, 42) * (cw + 220) - t * sp * 0.22) % (cw + 220) + (cw + 220)) % (cw + 220) - 110;
+      const y = ((hash01(i, 43) * (ch + 160) + t * sp) % (ch + 160)) - 80;
+      const len = 18 + hash01(i, 44) * 18;
+      const isCyan = i % 4 === 0;
+      fxCtx.strokeStyle = isCyan
+        ? "rgba(120, 232, 255, 0.42)"
+        : (env.nightW > 0.45 ? "rgba(186, 214, 255, 0.34)" : "rgba(110, 138, 178, 0.34)");
+      fxCtx.beginPath();
+      fxCtx.moveTo(x, y);
+      fxCtx.lineTo(x - len * 0.22, y + len);
+      fxCtx.stroke();
+    }
+    // Expanding puddle ripples on street surface
+    if (state.mode === "diorama") {
+      for (let i = 0; i < 24; i++) {
+        const life = (t * 1.15 + hash01(i, 51) * 5.0) % 1.0;
+        const wx = lerp(-195, 195, hash01(i, 52));
+        const wy = lerp(-40, 162, hash01(i, 53));
+        const p = projectWorldToScreen(wx, wy, 0.5, cam);
+        const r = (2 + life * 16) * cam.zoom * 0.5;
+        fxCtx.strokeStyle = `rgba(170, 226, 255, ${(1 - life) * 0.45})`;
+        fxCtx.lineWidth = 1.6;
+        fxCtx.beginPath();
+        fxCtx.ellipse(p[0], p[1], r, r * state.squash, 0, 0, Math.PI * 2);
+        fxCtx.stroke();
+      }
+    }
+    fxCtx.restore();
+  } else if (state.weather === "snow") {
+    // Cozy Drifting Winter Snowflakes!
+    fxCtx.save();
+    const count = 120;
+    for (let i = 0; i < count; i++) {
+      const sp = 68 + hash01(i, 61) * 62;
+      const x = ((hash01(i, 62) * cw + Math.sin(t * 1.4 + i) * 36 + t * 14) % (cw + 40) + cw + 40) % (cw + 40) - 20;
+      const y = ((hash01(i, 63) * ch + t * sp) % (ch + 40)) - 20;
+      const sz = 2.5 + hash01(i, 64) * 3.8;
+      fxCtx.fillStyle = `rgba(244, 249, 255, ${0.52 + hash01(i, 65) * 0.42})`;
+      fxCtx.fillRect(Math.round(x), Math.round(y), Math.round(sz), Math.round(sz));
+    }
+    fxCtx.restore();
+  }
+}
+
+// ============================================================
+// MAIN FRAME RENDERER
+// ============================================================
+function syncViewsCard() {
+  const showCard = (state.mode === "showcase" || state.mode === "scan" || state.mode === "exploded")
+    && state.cardAlpha > 0.02 && !ITER_MODE;
+  const meta = assetMeta.get(state.mode === "v01raw" ? "dafeiyu_v01" : state.assetId);
+  if (showCard && meta && meta.views4) {
+    viewsCard.style.display = "";
+    viewsArrow.style.display = "";
+    viewsCard.classList.remove("hidden");
+    viewsArrow.classList.remove("hidden");
+    viewsCard.style.opacity = String(state.cardAlpha);
+    viewsArrow.style.opacity = String(state.cardAlpha);
+    if (viewsImg.src !== meta.views4) viewsImg.src = meta.views4;
+    viewsBadge.textContent = meta.name;
+    viewsBadge.style.background = meta.accent;
+    arrowTag.textContent = `${meta.slices} SLICES · ${(meta.gridTotal / 1e6).toFixed(2)}M VOX`;
+  } else {
+    viewsCard.classList.add("hidden");
+    viewsArrow.classList.add("hidden");
+    viewsCard.style.opacity = "0";
+    viewsArrow.style.opacity = "0";
+    viewsCard.style.display = "none";
+    viewsArrow.style.display = "none";
+  }
+}
+
+function getActivePixelScale() {
+  if (state.pixelMode === "3") return 3;
+  if (state.pixelMode === "2") return 2;
+  if (state.pixelMode === "1") return 1;
+  // Crisp Pixel-Art Sweet Spot: 3x integer grid (640x360) for Showcase & 2x integer grid (960x540) for full Konbini Street!
+  return state.mode === "diorama" ? 2 : 3;
+}
+
+function drawFrame() {
+  const rect = stage.getBoundingClientRect();
+  const cw = Math.max(320, Math.round(rect.width));
+  const ch = Math.max(240, Math.round(rect.height));
+  if (glCanvas.width !== cw || glCanvas.height !== ch) {
+    glCanvas.width = cw; glCanvas.height = ch;
+    fxCanvas.width = cw; fxCanvas.height = ch;
+  }
+
+  const ps = getActivePixelScale();
+  const rw = Math.max(160, Math.round(cw / ps));
+  const rh = Math.max(120, Math.round(ch / ps));
+  ensureFBOs(rw, rh);
+
+  const env = getLightingEnv(state.timeOfDay, state.sunAngle);
+  document.body.classList.toggle("night-ui", env.nightW > 0.45);
+  stage.style.setProperty("--stage-bg", env.bgHex);
+  syncViewsCard();
+
+  const rad = (state.angle * Math.PI) / 180;
+  const ca = Math.cos(rad), sa = Math.sin(rad);
+  const cosPitch = Math.sqrt(Math.max(0.05, 1.0 - state.squash * state.squash));
+
+  let items, cam;
+  if (state.mode === "diorama") {
+    const baseZoom = Math.min(rw / 690, rh / 445) * state.zoomMul;
+    cam = {
+      cx: rw * 0.50 + state.camPanX / ps,
+      cy: rh * 0.59 + state.camPanY / ps,
+      zoom: baseZoom,
+      ca, sa, cosPitch,
+    };
+    items = getStreetItems();
+  } else {
+    const id = state.mode === "v01raw" ? "dafeiyu_v01" : state.assetId;
+    const a = gpuAssets.get(id);
+    if (!a) return;
+    const isExplode = state.mode === "exploded";
+    const baseSp = a.id === "dafeiyu_v01" ? 1.0 : (a.chibi ? 0.50 : 0.48);
+    const sp = baseSp * (isExplode ? Math.max(1.55, state.spacingMul) : state.spacingMul);
+    const maxSl = state.mode === "scan" ? Math.max(1, Math.round(a.slices * state.scanProgress)) : a.slices;
+    const estH = a.slices * sp + Math.hypot(a.w, a.h) * state.squash * 0.65;
+    const availH = rh * (isExplode ? 0.80 : 0.72);
+    const zoom = (availH / Math.max(40, estH)) * state.zoomMul;
+    const cardVisible = (state.mode === "showcase" || state.mode === "scan" || state.mode === "exploded")
+      && state.cardAlpha > 0.02 && !ITER_MODE;
+    cam = {
+      cx: Math.round(rw * (cardVisible ? (0.5 + state.heroOffsetX) : 0.5)) + state.camPanX / ps,
+      cy: Math.round(rh * (isExplode ? 0.82 : 0.78)) + state.camPanY / ps,
+      zoom,
+      ca, sa, cosPitch,
+    };
+    items = [{
+      id, x: 0, y: 0, z: 0, rot: 0, scale: 1.0,
+      spacing: sp, bloom: 1.0, maxSlice: maxSl,
+      anim: a.chibi ? 1 : 0, phase: 0.4,
+    }];
+  }
+
+  // --- PASS 1: Half-Res Wet Mirror Reflection FBO (only when Rain / Wetness > 0.02) ---
+  if (state.mode === "diorama" && state.wetness > 0.02) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, reflFbo);
+    gl.viewport(0, 0, reflW, reflH);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LESS);
+    gl.disable(gl.BLEND);
+    const reflCam = { ...cam, cx: cam.cx * (reflW / rw), cy: cam.cy * (reflH / rh), zoom: cam.zoom * (reflW / rw) };
+    drawStackList(items, reflCam, env, { flipZ: -1.0, isShadow: 0, vpW: reflW, vpH: reflH });
+  }
+
+  // --- PASS 2: Crisp Integer Pixel-Grid 3D Scene FBO (rw x rh) ---
+  gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo);
+  gl.viewport(0, 0, rw, rh);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clearStencil(0);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LESS);
+  gl.disable(gl.BLEND);
+  gl.disable(gl.STENCIL_TEST);
+
+  // 2A) Draw 3D Street Ground Plinth in Diorama Mode
+  if (state.mode === "diorama") {
+    gl.useProgram(groundProg);
+    gl.bindVertexArray(groundVAO);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, groundTex);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, reflTex);
+    gl.uniform1i(G_LOC.uGroundTex, 0);
+    gl.uniform1i(G_LOC.uReflTex, 1);
+    gl.uniform2f(G_LOC.uViewport, rw, rh);
+    gl.uniform2f(G_LOC.uCenter, cam.cx, cam.cy);
+    gl.uniform1f(G_LOC.uZoom, cam.zoom);
+    gl.uniform2f(G_LOC.uCamRot, cam.ca, cam.sa);
+    gl.uniform1f(G_LOC.uSquash, state.squash);
+    gl.uniform1f(G_LOC.uCosPitch, cam.cosPitch);
+    gl.uniform3f(G_LOC.uSunDir, env.lx, env.ly, env.lz);
+    gl.uniform3fv(G_LOC.uShMul, env.shMul);
+    gl.uniform3fv(G_LOC.uMidMul, env.midMul);
+    gl.uniform3fv(G_LOC.uLitMul, env.litMul);
+    gl.uniform1f(G_LOC.uNightW, env.nightW);
+    gl.uniform1f(G_LOC.uEmisGlow, env.emisGlow);
+    gl.uniform1f(G_LOC.uWetness, state.wetness);
+    gl.uniform1f(G_LOC.uSnowCover, state.snowCover);
+    gl.uniform1f(G_LOC.uTime, state.simTime);
+    gl.uniform1f(G_LOC.uLightingOn, state.lighting ? 1.0 : 0.0);
+    gl.drawArrays(gl.TRIANGLES, 0, 30);
+  }
+
+  // 2B) Planar Projected 3D Cast Shadows (stencil-gated so EVERY ground pixel is shadowed at most ONCE!)
+  if (state.shadow && state.mode !== "exploded") {
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.enable(gl.STENCIL_TEST);
+    gl.stencilMask(0xFF);
+    gl.stencilFunc(gl.EQUAL, 0, 0xFF);
+    gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
+    gl.depthMask(false);
+    drawStackList(items, cam, env, { flipZ: 1.0, isShadow: 1, vpW: rw, vpH: rh });
+    gl.depthMask(true);
+    gl.disable(gl.STENCIL_TEST);
+    gl.disable(gl.BLEND);
+  }
+
+  // 2C) All Solid Crisp Pixel-Art Voxel Stacks (True Hardware Depth Occlusion!)
+  drawStackList(items, cam, env, { flipZ: 1.0, isShadow: 0, vpW: rw, vpH: rh });
+
+  // --- PASS 3: Crisp NEAREST Integer Upscale + 1-Art-Pixel Silhouette Outline + Subtle Neon Bloom ---
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, cw, ch);
+  gl.disable(gl.DEPTH_TEST);
+  gl.disable(gl.BLEND);
+  gl.useProgram(postProg);
+  gl.bindVertexArray(emptyVAO);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sceneTex);
+  gl.uniform1i(P_LOC.uSceneTex, 0);
+  gl.uniform2f(P_LOC.uTexel, 1.0 / rw, 1.0 / rh);
+  gl.uniform3fv(P_LOC.uBgTop, env.bgTop);
+  gl.uniform3fv(P_LOC.uBgBot, env.bgBot);
+  gl.uniform1f(P_LOC.uNightW, env.nightW);
+  gl.uniform1f(P_LOC.uEmisGlow, env.emisGlow);
+  gl.uniform1f(P_LOC.uOutlineStrength, state.outline ? (state.mode === "diorama" ? 0.72 : 0.90) : 0.0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  // --- PASS 4: 2D Pixel-Grid Snapped Overhead Power Lines & Weather Particles ---
+  const screenCam = { ...cam, cx: cam.cx * ps, cy: cam.cy * ps, zoom: cam.zoom * ps };
+  drawOverlayFX(cw, ch, screenCam, env);
+}
+
+// ============================================================
+// DETERMINISTIC 28.0s CINEMATIC DEMO DIRECTOR (?demo=1)
+// ============================================================
+function setDemoTime(t) {
+  state.simTime = t;
+  state.shadow = true;
+  state.outline = true;
+  state.lighting = true;
+  state.liveMotion = true;
+  state.camPanX = 0;
+  state.camPanY = 0;
+  state.heroOffsetX = 0.22;
+  state.vanXOffset = 0;
+  state.bloom = {
+    store: 1, machine: 1, vending: 1, dafeiyu: 1, daju: 1, hakimi: 1,
+    van: 1, trees: 1, poles: 1, props: 1,
+  };
+
+  if (t < 4.2) {
+    // ACT 1: 4 Views -> 300-Slice Exploded Stack -> Snap Assemble into Living Animated DeepSeek Dafeiyu!
+    state.mode = "showcase";
+    state.assetId = "dafeiyu";
+    state.zoomMul = 1.04;
+    state.timeOfDay = 8;
+    state.sunAngle = 315;
+    state.weather = "clear"; state.wetness = 0; state.snowCover = 0;
+    state.squash = 0.55;
+    state.cardAlpha = smoothstep(0.0, 0.28, t);
+    const assemble = smoothstep(0.90, 1.95, t);
+    state.spacingMul = lerp(1.92, 1.0, assemble);
+    state.angle = t < 2.0 ? lerp(-28, 14, t / 2.0) : (14 + smoothstep(2.0, 4.2, t) * 336);
+    cinTitle.textContent = t < 1.9 ? "4 VIEWS → 209 CRISP PIXEL SLICES" : "ZERO 断层 · LIVE BLINK & MOTION";
+    cinSub.textContent = "DeepSeek 大肥鱼 · Sculpted Pixel Figurine";
+    cinDot.style.background = "#3b82f6";
+  } else if (t < 6.4) {
+    // ACT 2A: Claude 大橘 × Clawd Sculpted Pixel Figurine Spin
+    const u = t - 4.2;
+    state.mode = "showcase";
+    state.assetId = "daju";
+    state.zoomMul = 1.04;
+    state.squash = 0.55;
+    state.timeOfDay = 10; state.sunAngle = 315;
+    state.weather = "clear"; state.wetness = 0; state.snowCover = 0;
+    state.cardAlpha = 1;
+    state.spacingMul = lerp(1.48, 1.0, smoothstep(0, 0.45, u));
+    state.angle = -24 + u * 106;
+    cinTitle.textContent = "CLAUDE · 大橘 × CLAWD";
+    cinSub.textContent = "209 Slices · Sculpted Waist & Live Hop";
+    cinDot.style.background = "#ea580c";
+  } else if (t < 8.6) {
+    // ACT 2B: Gemini 哈基米 × Banana Sculpted Pixel Figurine Spin
+    const u = t - 6.4;
+    state.mode = "showcase";
+    state.assetId = "hakimi";
+    state.zoomMul = 1.04;
+    state.squash = 0.55;
+    state.timeOfDay = 10; state.sunAngle = 315;
+    state.weather = "clear"; state.wetness = 0; state.snowCover = 0;
+    state.cardAlpha = 1;
+    state.spacingMul = lerp(1.48, 1.0, smoothstep(0, 0.45, u));
+    state.angle = -24 + u * 106;
+    cinTitle.textContent = "GEMINI · 哈基米 × BANANA";
+    cinSub.textContent = "215 Slices · Crisp Cat Ears & Live Motion";
+    cinDot.style.background = "#8b5cf6";
+  } else if (t < 11.0) {
+    // ACT 2C: AI-Chan Blind-Box Vending Machine (180 Slices) 3D-Print Scan + Hero Spin!
+    const u = t - 8.6;
+    state.assetId = "machine";
+    state.zoomMul = 1.02;
+    state.squash = 0.60;
+    state.timeOfDay = 10; state.sunAngle = 315;
+    state.weather = "clear"; state.wetness = 0; state.snowCover = 0;
+    state.spacingMul = 1.0;
+    state.cardAlpha = 1 - smoothstep(2.05, 2.38, u);
+    if (u < 1.05) {
+      state.mode = "scan";
+      state.scanProgress = smoothstep(0, 1.0, u);
+      cinTitle.textContent = `SLICE SCAN · ${Math.round(state.scanProgress * 180)} / 180 LAYERS`;
+      state.angle = -34 + u * 30;
+    } else {
+      state.mode = "showcase";
+      cinTitle.textContent = "AI-CHAN BLIND-BOX MACHINE";
+      state.angle = -2 + (u - 1.05) * 140;
+    }
+    cinSub.textContent = "180 Pixel Slices · Auto Emissive";
+    cinDot.style.background = "#ec4899";
+  } else if (t < 16.5) {
+    // ACT 3: COMPLETE JAPANESE KONBINI STREET — Slice-Bloom Entrance + Sakura Daytime Orbit!
+    const u = t - 11.0;
+    state.mode = "diorama";
+    state.cardAlpha = 0;
+    state.zoomMul = lerp(0.98, 1.06, smoothstep(0, 5.5, u));
+    state.squash = 0.58;
+    state.timeOfDay = lerp(8, 22, smoothstep(0, 5.5, u));
+    state.sunAngle = 304 + u * 20;
+    state.weather = "clear"; state.wetness = 0; state.snowCover = 0;
+    state.bloom.store   = smoothstep(0.00, 0.85, u);
+    state.bloom.trees   = smoothstep(0.25, 1.05, u);
+    state.bloom.poles   = smoothstep(0.40, 1.15, u);
+    state.bloom.machine = smoothstep(0.50, 1.25, u);
+    state.bloom.vending = smoothstep(0.55, 1.30, u);
+    state.bloom.props   = smoothstep(0.65, 1.40, u);
+    state.bloom.van     = smoothstep(0.80, 1.55, u);
+    state.bloom.dafeiyu = smoothstep(1.05, 1.75, u);
+    state.bloom.daju    = smoothstep(1.25, 1.95, u);
+    state.bloom.hakimi  = smoothstep(1.45, 2.15, u);
+    state.vanXOffset = lerp(-18, 0, smoothstep(0.8, 3.2, u));
+    state.angle = -32 + u * 11;
+    cinTitle.textContent = "AI-MART 24H · COMPLETE KONBINI STREET";
+    cinSub.textContent = "16 Pixel Stacks · Drifting Sakura & Live AI Girls";
+    cinDot.style.background = "#10b981";
+  } else if (t < 20.4) {
+    // ACT 4: Golden Sunset -> Cyber Neon Night (Konbini Interior, Neon Fascia, Headlights & Streetlamps Ignite!)
+    const u = t - 16.5;
+    state.mode = "diorama";
+    state.cardAlpha = 0;
+    state.zoomMul = lerp(1.06, 1.12, smoothstep(0, 3.9, u));
+    state.squash = 0.57;
+    state.timeOfDay = lerp(22, 98, smoothstep(0, 2.8, u));
+    state.sunAngle = 414 + u * 20;
+    state.weather = "clear"; state.wetness = 0; state.snowCover = 0;
+    state.angle = 28.5 + u * 64; // Smooth dramatic 250° night sweep around the glowing street
+    cinTitle.textContent = u < 1.5 ? "GOLDEN SUNSET · LONG SHADOWS" : "NEON KONBINI NIGHT · AUTO EMISSIVE";
+    cinSub.textContent = u < 1.5 ? "Real-time 3D Normals & Dynamic Sun" : "Glowing Interior Shelves, Fascia & Street Pools";
+    cinDot.style.background = u < 1.5 ? "#f59e0b" : "#38bdf8";
+  } else if (t < 23.8) {
+    // ACT 5: Cyber Neon Rain + Real-Time Inverted Mirror Reflections & Puddle Ripples (HERO FRONT-3/4 ANGLE!)
+    const u = t - 20.4;
+    state.mode = "diorama";
+    state.cardAlpha = 0;
+    state.zoomMul = 1.10;
+    state.squash = 0.58;
+    state.timeOfDay = 98;
+    state.sunAngle = 492 + u * 10;
+    state.weather = "rain";
+    state.wetness = smoothstep(0, 0.65, u);
+    state.snowCover = 0;
+    state.angle = 278 + u * 22; // 278° -> 353° (gorgeous front-left to front-center Konbini neon rain view!)
+    cinTitle.textContent = "NEON RAIN · REAL-TIME WET REFLECTIONS";
+    cinSub.textContent = "Inverted Mirror FBO + Puddle Ripples";
+    cinDot.style.background = "#06b6d4";
+  } else if (t < 26.6) {
+    // ACT 6: Winter Snow Night — Real-Time 3D Normal Snow Accumulation across Entire Konbini Street!
+    const u = t - 23.8;
+    state.mode = "diorama";
+    state.cardAlpha = 0;
+    state.zoomMul = 1.06;
+    state.squash = 0.58;
+    state.timeOfDay = lerp(98, 84, smoothstep(0, 2.8, u));
+    state.sunAngle = 526;
+    state.weather = "snow";
+    state.wetness = Math.max(0, 1 - u * 1.4);
+    state.snowCover = smoothstep(0.05, 1.9, u);
+    state.angle = -7 + u * 14;
+    cinTitle.textContent = "WINTER SNOW · 3D NORMAL SNOW CAPS";
+    cinSub.textContent = "Roof, Sakura Trees, Kei Van & AI Girls";
+    cinDot.style.background = "#e0f2fe";
+  } else {
+    // ACT 7: Warm Finale Hero Street Showcase
+    const u = t - 26.6;
+    state.mode = "diorama";
+    state.cardAlpha = 0;
+    state.zoomMul = 1.04;
+    state.squash = 0.58;
+    state.timeOfDay = lerp(84, 10, smoothstep(0, 1.0, u));
+    state.sunAngle = 318;
+    state.weather = "clear"; state.wetness = 0;
+    state.snowCover = Math.max(0, 1 - u * 1.3);
+    state.angle = 32 - u * 18;
+    cinTitle.textContent = "4 PIXEL VIEWS → KONBINI STREET STUDIO";
+    cinSub.textContent = "WebGL2 Crisp Pixel Engine · MIT Open Source";
+    cinDot.style.background = "#3b82f6";
+  }
+  drawFrame();
+}
+
+// Locked-camera 4-step milestone renderer for iterations/01_raw_base -> 04_final_master
+function setIterTime(iterNum, t, dur = 4.0) {
+  const p = clamp01(t / dur);
+  state.simTime = t;
+  state.cardAlpha = 0;
+  state.heroOffsetX = 0;
+  state.camPanX = 0; state.camPanY = 0;
+  state.spacingMul = 1.0;
+  state.shadow = true;
+  state.outline = true;
+  state.liveMotion = iterNum >= 3;
+  state.vanXOffset = 0;
+  state.bloom = {
+    store: 1, machine: 1, vending: 1, dafeiyu: 1, daju: 1, hakimi: 1,
+    van: 1, trees: 1, poles: 1, props: 1,
+  };
+
+  if (iterNum === 1) {
+    // v01 Raw Default: 48 slices, blocky square hull, flat unlit
+    state.mode = "v01raw";
+    state.lighting = false;
+    state.squash = 0.72;
+    state.zoomMul = 1.0;
+    state.timeOfDay = 8;
+    state.weather = "clear"; state.wetness = 0; state.snowCover = 0;
+    state.angle = -24 + p * 360;
+  } else if (iterNum === 2) {
+    // v02 Ultra-HD 300-Slice Zero-Discontinuity Chibi Carve (3.18M voxels, sub-pixel slicing!)
+    state.mode = "showcase";
+    state.assetId = "dafeiyu";
+    state.lighting = false;
+    state.squash = 0.55;
+    state.zoomMul = 1.06;
+    state.timeOfDay = 8;
+    state.weather = "clear"; state.wetness = 0; state.snowCover = 0;
+    state.angle = -24 + p * 360;
+  } else if (iterNum === 3) {
+    // v03 LookDev + Live Motion: GPU 3D normals + breathing/blinking/hopping + sunset-to-night
+    state.mode = "showcase";
+    state.assetId = "dafeiyu";
+    state.lighting = true;
+    state.squash = 0.55;
+    state.zoomMul = 1.06;
+    state.spacingMul = p < 0.24 ? lerp(1.62, 1.0, smoothstep(0, 0.24, p)) : 1.0;
+    state.timeOfDay = lerp(10, 94, smoothstep(0.24, 0.86, p));
+    state.sunAngle = 310 + p * 80;
+    state.weather = p > 0.56 ? "rain" : "clear";
+    state.wetness = p > 0.56 ? smoothstep(0.56, 0.78, p) : 0;
+    state.snowCover = 0;
+    state.angle = -24 + p * 360;
+  } else {
+    // v04 Final Master: Complete AI-MART 24H Konbini Street + 3 Live AI Girls + Neon Rain Reflections!
+    state.mode = "diorama";
+    state.lighting = true;
+    state.squash = 0.58;
+    state.zoomMul = 1.05;
+    state.timeOfDay = lerp(12, 98, smoothstep(0.14, 0.62, p));
+    state.sunAngle = 312 + p * 60;
+    state.weather = p > 0.48 ? "rain" : "clear";
+    state.wetness = p > 0.48 ? smoothstep(0.48, 0.72, p) : 0;
+    state.snowCover = 0;
+    state.angle = -26 + p * 95;
+  }
+  drawFrame();
+}
+
+window.__setDemoTime = setDemoTime;
+window.__setIterTime = setIterTime;
+window.__studioReady = false;
+
+// ============================================================
+// INTERACTIVE CONTROLS & 60FPS LOOP
+// ============================================================
+function bindUI() {
+  const assetBar = document.getElementById("assetButtons");
+  for (const a of STUDIO_DATA.heroes) {
+    const btn = document.createElement("button");
+    btn.textContent = a.name.split(" · ")[0];
+    btn.dataset.asset = a.id;
+    btn.setAttribute("aria-pressed", a.id === state.assetId ? "true" : "false");
+    btn.onclick = () => {
+      state.assetId = a.id;
+      if (state.mode === "diorama" || state.mode === "v01raw") state.mode = "showcase";
+      syncButtons();
+    };
+    assetBar.appendChild(btn);
+  }
+
+  document.querySelectorAll("#modeButtons button").forEach(btn => {
+    btn.onclick = () => {
+      state.mode = btn.dataset.mode;
+      syncButtons();
+    };
+  });
+  document.querySelectorAll("#weatherButtons button").forEach(btn => {
+    btn.onclick = () => {
+      state.weather = btn.dataset.weather;
+      syncButtons();
+    };
+  });
+
+  const playBtn = document.getElementById("playBtn");
+  playBtn.onclick = () => {
+    state.playing = !state.playing;
+    playBtn.textContent = state.playing ? "Pause" : "Play";
+  };
+  const animBtn = document.getElementById("animBtn");
+  animBtn.onclick = () => {
+    state.liveMotion = !state.liveMotion;
+    animBtn.setAttribute("aria-pressed", state.liveMotion ? "true" : "false");
+  };
+  const pixelBtn = document.getElementById("pixelBtn");
+  if (pixelBtn) {
+    const order = ["auto", "3", "2", "1"];
+    const labels = { auto: "Pixel: Crisp", "3": "Pixel: 3× Retro", "2": "Pixel: 2× HD", "1": "Pixel: 1× Native" };
+    pixelBtn.onclick = () => {
+      state.pixelMode = order[(order.indexOf(state.pixelMode) + 1) % order.length];
+      pixelBtn.textContent = labels[state.pixelMode];
+    };
+  }
+
+  const timeRange = document.getElementById("timeRange");
+  const timeOut = document.getElementById("timeOut");
+  timeRange.oninput = () => {
+    state.timeOfDay = +timeRange.value;
+    timeOut.textContent = state.timeOfDay < 25 ? "Day" : (state.timeOfDay < 70 ? "Sunset" : "Night");
+  };
+
+  const sunRange = document.getElementById("sunRange");
+  const sunOut = document.getElementById("sunOut");
+  sunRange.oninput = () => { state.sunAngle = +sunRange.value; sunOut.textContent = `${state.sunAngle}°`; };
+
+  const squashRange = document.getElementById("squashRange");
+  const squashOut = document.getElementById("squashOut");
+  squashRange.oninput = () => { state.squash = +squashRange.value / 100; squashOut.textContent = state.squash.toFixed(2); };
+
+  const zoomRange = document.getElementById("zoomRange");
+  const zoomOut = document.getElementById("zoomOut");
+  zoomRange.oninput = () => { state.zoomMul = +zoomRange.value / 100; zoomOut.textContent = `${state.zoomMul.toFixed(2)}×`; };
+
+  let dragging = false, lastX = 0, lastY = 0;
+  stage.addEventListener("pointerdown", e => {
+    dragging = true; lastX = e.clientX; lastY = e.clientY;
+    stage.setPointerCapture(e.pointerId);
+  });
+  stage.addEventListener("pointermove", e => {
+    if (!dragging) return;
+    const dx = e.clientX - lastX, dy = e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY;
+    if (e.shiftKey) {
+      state.sunAngle = ((state.sunAngle + dx * 0.7) % 360 + 360) % 360;
+      sunRange.value = Math.round(state.sunAngle);
+      sunOut.textContent = `${Math.round(state.sunAngle)}°`;
+    } else {
+      state.angle = (state.angle + dx * 0.55) % 360;
+      state.squash = Math.max(0.45, Math.min(0.88, state.squash + dy * 0.002));
+      squashRange.value = Math.round(state.squash * 100);
+      squashOut.textContent = state.squash.toFixed(2);
+    }
+  });
+  stage.addEventListener("pointerup", () => { dragging = false; });
+  stage.addEventListener("wheel", e => {
+    e.preventDefault();
+    state.zoomMul = Math.max(0.6, Math.min(2.2, state.zoomMul - e.deltaY * 0.001));
+    zoomRange.value = Math.round(state.zoomMul * 100);
+    zoomOut.textContent = `${state.zoomMul.toFixed(2)}×`;
+  }, { passive: false });
+
+  window.addEventListener("keydown", e => {
+    if (e.code === "Space") { e.preventDefault(); playBtn.click(); }
+  });
+}
+
+function syncButtons() {
+  document.querySelectorAll("#assetButtons button").forEach(b =>
+    b.setAttribute("aria-pressed", b.dataset.asset === state.assetId ? "true" : "false")
+  );
+  document.querySelectorAll("#modeButtons button").forEach(b =>
+    b.setAttribute("aria-pressed", b.dataset.mode === state.mode ? "true" : "false")
+  );
+  document.querySelectorAll("#weatherButtons button").forEach(b =>
+    b.setAttribute("aria-pressed", b.dataset.weather === state.weather ? "true" : "false")
+  );
+}
+
+let lastNow = performance.now();
+function tick(now) {
+  const dt = Math.min(0.05, (now - lastNow) / 1000);
+  lastNow = now;
+  if (!DEMO_MODE && !ITER_MODE) {
+    state.simTime += dt;
+    if (state.playing) {
+      state.angle = (state.angle + state.speed * dt) % 360;
+      if (state.mode === "scan") {
+        state.scanProgress += state.scanDir * dt * 0.45;
+        if (state.scanProgress >= 1.0) { state.scanProgress = 1.0; state.scanDir = -1; }
+        else if (state.scanProgress <= 0.04) { state.scanProgress = 0.04; state.scanDir = 1; }
+      }
+    }
+    const targetWet = state.weather === "rain" ? 1 : 0;
+    const targetSnow = state.weather === "snow" ? 1 : 0;
+    state.wetness += (targetWet - state.wetness) * Math.min(1, dt * 2.5);
+    state.snowCover += (targetSnow - state.snowCover) * Math.min(1, dt * (targetSnow > state.snowCover ? 0.5 : 2.0));
+    drawFrame();
+  }
+  requestAnimationFrame(tick);
+}
+
+async function init() {
+  if (!STUDIO_DATA) throw new Error("STUDIO_DATA missing");
+  const all = [...STUDIO_DATA.heroes, STUDIO_DATA.rawV01, ...STUDIO_DATA.street];
+  for (const a of all) {
+    assetMeta.set(a.id, a);
+    const gpu = await uploadAsset(a);
+    gpuAssets.set(a.id, gpu);
+  }
+  const pill = document.getElementById("metaPill");
+  if (pill && STUDIO_DATA.stats) {
+    const m = (STUDIO_DATA.stats.sceneGridVoxels / 1e6).toFixed(1);
+    const ratio = Math.round(STUDIO_DATA.stats.sceneGridVoxels / STUDIO_DATA.stats.oldSceneGridVoxels);
+    pill.textContent = `WebGL2 Ultra-HD · ${m}M Voxels (${ratio}× Detail)`;
+  }
+  bindUI();
+  syncButtons();
+  window.__studioReady = true;
+  if (DEMO_MODE) {
+    setDemoTime(0);
+  } else if (ITER_MODE) {
+    setIterTime(ITER_MODE, 0, 4.0);
+  } else {
+    drawFrame();
+    requestAnimationFrame(tick);
+  }
+}
+
+init();
+</script>
+</body>
+</html>
